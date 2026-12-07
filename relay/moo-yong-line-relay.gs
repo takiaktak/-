@@ -12,7 +12,7 @@
  *   MAX_PUSHES_PER_FLUSH = (ไม่บังคับ) ส่งได้กี่ push ต่อรอบ ค่าเริ่มต้น 2 (1 push = 5 กล่อง = นับโควตา 1)
  *   CLIP_URL      = (ไม่บังคับ) ที่อยู่คลิปหมูหยองนิวส์ ค่าเริ่มต้น https://takiaktak.github.io/-/
  *   GEMINI_KEY    = (สำหรับตอบแชทเพื่อน) API key ฟรีจาก aistudio.google.com
- *   GEMINI_MODEL  = (ไม่บังคับ) ค่าเริ่มต้น gemini-2.5-flash
+ *   GEMINI_MODEL  = (ไม่บังคับ) ค่าเริ่มต้น gemini-3.8-flash
  *   CHAT_DAILY_LIMIT = (ไม่บังคับ) ตอบได้กี่ครั้ง/คน/วัน ค่าเริ่มต้น 20
  *   ALERT_SHEET_ID = ไม่ต้องใส่เอง ระบบสร้างชีต "หมูหยอง Alert Log" ให้อัตโนมัติตอนแจ้งเตือนแรก
  *
@@ -389,30 +389,34 @@ function askGemini_(question, name) {
   var apiKey = prop_('GEMINI_KEY', '');
   if (!apiKey) return 'หมูหยองยังไม่ได้ต่อสมอง AI ครับ 🐷 (เจ้าของบอทยังไม่ได้ใส่ GEMINI_KEY)';
   var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm');
-  var models = [prop_('GEMINI_MODEL', 'gemini-2.5-flash'), 'gemini-2.5-flash', 'gemini-2.0-flash'];
-  var lastErr = '';
-  for (var i = 0; i < models.length; i++) {
-    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { 'x-goog-api-key': apiKey },
-      payload: JSON.stringify({
-        systemInstruction: { parts: [{ text: MOO_PERSONA + ' วันเวลาตอนนี้ (ไทย): ' + today }] },
+  var models = [prop_('GEMINI_MODEL', 'gemini-3.8-flash'), 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  var errs = [];
+  // รอบแรกให้ค้นเว็บ (ราคาล่าสุด) ถ้าโควตาค้นเว็บหมด รอบสองตอบโดยไม่ค้นเว็บ
+  for (var pass = 0; pass < 2; pass++) {
+    for (var i = 0; i < models.length; i++) {
+      var body = {
+        systemInstruction: { parts: [{ text: MOO_PERSONA + ' วันเวลาตอนนี้ (ไทย): ' + today +
+          (pass === 1 ? ' ตอนนี้ค้นเว็บไม่ได้ ให้บอกผู้ถามว่าเป็นข้อมูลจากความรู้เดิม อาจไม่ใช่ราคาล่าสุด และแนะนำให้เช็กราคาในกราฟ' : '') }] },
         contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { maxOutputTokens: 1200, temperature: 0.4 }
-      })
-    });
-    if (r.getResponseCode() === 200) {
-      var j = JSON.parse(r.getContentText());
-      var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
-      var t = parts.map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
-      if (t) return t;
-      lastErr = 'empty';
-    } else {
-      lastErr = r.getResponseCode() + ' ' + r.getContentText().slice(0, 200);
+        generationConfig: { maxOutputTokens: 1500, temperature: 0.4 }
+      };
+      if (pass === 0) body.tools = [{ google_search: {} }];
+      var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: { 'x-goog-api-key': apiKey }, payload: JSON.stringify(body)
+      });
+      if (r.getResponseCode() === 200) {
+        var j = JSON.parse(r.getContentText());
+        var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+        var t = parts.map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
+        if (t) return t;
+        errs.push(models[i] + ' empty');
+      } else {
+        errs.push('p' + pass + ' ' + models[i] + ' ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 160));
+      }
     }
   }
-  throw new Error('Gemini: ' + lastErr);
+  throw new Error('Gemini: ' + errs.join(' | '));
 }
 
 function replyLine_(token, texts) {
