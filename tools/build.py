@@ -27,7 +27,7 @@ def slide(seg,i,n,mouth):
         anchor(d,1080,430)
     if mouth and PRESENTER is None:
         x,y=1080,370; d.ellipse([x-14,y+38,x+14,y+64],fill='#b8405e'); d.ellipse([x-8,y+52,x+8,y+62],fill='#ff8fab')
-    d.rectangle([0,600,W,660],fill=('#1f6feb' if PRESENTER is not None else '#c2185b')); d.text((30,612),SHOW+'  •  '+strip(seg['title']),font=fs,fill='#fff')
+    d.rectangle([0,600,W,660],fill='#1f6feb'); d.text((30,612),SHOW+'  •  '+strip(seg['title']),font=fs,fill='#fff')
     d.text((60,670),f'หมูหยอง ชนะหุ้น  |  {i+1}/{n}  |  ไม่ใช่คำแนะนำการลงทุน ผู้ลงทุนตัดสินใจเอง',font=fs,fill='#8899bb')
     return im
 async def _edge(text,out):
