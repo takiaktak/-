@@ -3,57 +3,208 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>กราฟหมูหยอง 🐷</title>
+<title>กราฟหมูหยอง สนอง Need 🐷</title>
 <style>
-  html,body{margin:0;height:100%;background:#0b0e14;color:#e6e6e6;font-family:-apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif}
-  header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#131722;border-bottom:1px solid #2a2e39;font-size:15px}
-  header b{color:#f7a1c4}
-  #sym{opacity:.8}
-  #tv{position:absolute;top:44px;bottom:30px;left:0;right:0}
-  footer{position:absolute;bottom:0;left:0;right:0;height:30px;line-height:30px;font-size:11px;text-align:center;color:#8a8f98;background:#131722}
+  :root{--bg:#0b0e14;--panel:#131722;--line:#2a2e39;--txt:#e6e6e6;--mut:#8a8f98;--pink:#f7a1c4}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header b{color:var(--pink)}
+  header form{margin-left:auto;display:flex;gap:6px}
+  header input,header select,header button{background:#1e222d;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:14px}
+  header input{width:120px;text-transform:uppercase}
+  #chart{height:58vh;min-height:340px}
+  #status{padding:30px 16px;text-align:center;color:var(--mut)}
+  .wrap{padding:10px 12px 30px;max-width:900px;margin:auto}
+  .act{font-size:18px;font-weight:700;margin:6px 0}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  td:first-child{color:var(--mut);white-space:nowrap;width:38%}
+  .full{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:14px;line-height:1.6}
+  .legend{font-size:12px;color:var(--mut);margin:6px 0}
+  .legend span{margin-right:10px}
+  a.btn{display:inline-block;margin-top:10px;padding:8px 14px;background:var(--pink);color:#111;border-radius:8px;text-decoration:none;font-weight:700}
+  .up{color:#26a69a}.dn{color:#ef5350}.yl{color:#f6c343}
 </style>
 </head>
 <body>
-<header>🐷 <b>หมูหยอง</b> <span id="sym"></span></header>
-<div id="tv"></div>
-<footer>เส้นส้ม EMA50 • เส้นฟ้า EMA200 • RSI ด้านล่าง • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</footer>
-<script src="https://s3.tradingview.com/tv.js"></script>
+<header>🐷 <b>หมูหยอง สนอง Need</b> <span id="sym"></span>
+  <form id="f"><input id="q" placeholder="เช่น PTT, NVDA"><select id="tf"><option value="D">วัน</option><option value="W">สัปดาห์</option></select><button>ดู</button></form>
+</header>
+<div id="chart"></div>
+<div id="status">กำลังโหลดกราฟ...</div>
+<div class="wrap" id="out" style="display:none">
+  <div class="legend"><span style="color:#ff9800">━ EMA50</span><span style="color:#ab47bc">━ EMA200</span><span class="dn">━ แนวต้าน</span><span class="up">━ แนวรับ</span><span style="color:#26c6da">┄ Fibo</span><span>▲B ซื้อ ▼S ขาย</span></div>
+  <div class="act" id="act"></div>
+  <table id="tbl"></table>
+  <div class="full" id="full"></div>
+  <a class="btn" id="tvlink" target="_blank" rel="noopener">เปิดใน TradingView</a>
+  <p class="legend">ข้อมูลราคาจาก Yahoo Finance (อาจช้า 15–20 นาที) • คำนวณตามสูตรหมูหยอง Auto Chart v1.5 • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
+</div>
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <script>
-  var q = new URLSearchParams(location.search);
-  var s = (q.get('s') || q.get('symbol') || 'SET:SET').toUpperCase().replace(/[^A-Z0-9:._!-]/g, '');
-  var tf = (q.get('tf') || 'D').replace(/[^0-9DWM]/g, '') || 'D';
-  document.getElementById('sym').textContent = s;
-  // หุ้นไทย (SET/mai/TFEX) ดูในกราฟฝังเว็บไม่ได้เพราะลิขสิทธิ์ข้อมูล จึงพาไปเปิดใน TradingView แทน
-  if (/^(SET|MAI|TFEX):/.test(s)) {
-    var tvUrl = 'https://th.tradingview.com/chart/?symbol=' + encodeURIComponent(s);
-    document.getElementById('tv').innerHTML = '<div style="padding:40px 20px;text-align:center;line-height:1.7">' +
-      '🇹🇭 หุ้นไทยต้องเปิดดูในแอป/เว็บ TradingView<br>กำลังพาไปที่กราฟ <b>' + s + '</b>...<br><br>' +
-      '<a href="' + tvUrl + '" style="display:inline-block;padding:10px 18px;background:#f7a1c4;color:#111;border-radius:8px;text-decoration:none;font-weight:bold">เปิดกราฟใน TradingView</a>' +
-      '<div style="margin-top:14px;font-size:12px;opacity:.7">ตั้งธีมดำใน TradingView ได้ที่เมนูโปรไฟล์ → ธีมมืด</div></div>';
-    setTimeout(function () { location.href = tvUrl; }, 1500);
-    throw 'thai-stock';
-  }
-  document.title = s + ' • กราฟหมูหยอง 🐷';
-  new TradingView.widget({
-    container_id: 'tv', autosize: true, symbol: s, interval: tf,
-    timezone: 'Asia/Bangkok', theme: 'dark', style: '1', locale: 'th_TH',
-    toolbar_bg: '#131722', allow_symbol_change: true,
-    withdateranges: true, details: window.innerWidth > 700, hide_side_toolbar: window.innerWidth < 700,
-    studies: [
-      { id: 'MAExp@tv-basicstudies', inputs: { length: 50 } },
-      { id: 'MAExp@tv-basicstudies', inputs: { length: 200 } },
-      'RSI@tv-basicstudies'
-    ],
-    studies_overrides: {
-      'moving average exponential.plot.color.0': '#ff9800',
-      'moving average exponential.plot.color.1': '#2196f3',
-      'moving average exponential.plot.linewidth': 2
-    },
-    overrides: {
-      'paneProperties.background': '#0b0e14',
-      'paneProperties.backgroundType': 'solid'
+var API = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
+var P = { emaF: 50, emaS: 200, piv: 10, srCount: 3, fibLook: 120, adxMin: 20, volLen: 20, rsiLen: 14, adxLen: 14, atrLen: 14, atrMult: 1.5, riskPct: 1, minRR: 2, maxAlloc: 30 };
+
+var qs = new URLSearchParams(location.search);
+var SYM = (qs.get('s') || qs.get('symbol') || 'SET:PTT').toUpperCase().replace(/[^A-Z0-9:._!^=-]/g, '');
+if (SYM.indexOf(':') < 0) SYM = (/^[A-Z]{1,6}$/.test(SYM) ? 'SET:' : '') + SYM;
+var TF = qs.get('tf') === 'W' ? 'W' : 'D';
+document.getElementById('q').value = SYM;
+document.getElementById('tf').value = TF;
+document.getElementById('f').onsubmit = function (e) {
+  e.preventDefault();
+  var v = document.getElementById('q').value.trim().toUpperCase();
+  if (v && v.indexOf(':') < 0) v = /^(BTC|ETH|SOL|XRP)/.test(v) ? 'CRYPTO:' + v.replace(/USDT?$/, '') : /^(GOLD|XAU)/.test(v) ? 'TVC:GOLD' : /^[A-Z]{1,6}$/.test(v) ? 'SET:' + v : v;
+  location.search = '?s=' + encodeURIComponent(v) + '&tf=' + document.getElementById('tf').value;
+};
+document.getElementById('sym').textContent = SYM + ' • ' + (TF === 'W' ? 'สัปดาห์' : 'วัน');
+document.title = SYM + ' • หมูหยอง สนอง Need 🐷';
+document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/eRJVKN4W/?symbol=' + encodeURIComponent(SYM.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT'));
+
+// ---------- คณิตอินดิเคเตอร์ (เหมือน Pine ta.*) ----------
+function sma(a, n) { var o = [], s = 0; for (var i = 0; i < a.length; i++) { s += a[i]; if (i >= n) s -= a[i - n]; o.push(i >= n - 1 ? s / n : NaN); } return o; }
+function ema(a, n) { var o = [], k = 2 / (n + 1), p = NaN, s = 0; for (var i = 0; i < a.length; i++) { if (i < n - 1) { s += a[i]; o.push(NaN); continue; } if (i === n - 1) { s += a[i]; p = s / n; } else p = a[i] * k + p * (1 - k); o.push(p); } return o; }
+function rma(a, n) { var o = [], p = NaN, s = 0, c = 0; for (var i = 0; i < a.length; i++) { var x = a[i]; if (isNaN(x)) { o.push(NaN); continue; } if (c < n) { s += x; c++; if (c === n) p = s / n; o.push(c === n ? p : NaN); } else { p = (p * (n - 1) + x) / n; o.push(p); } } return o; }
+function rsi(c, n) { var u = [NaN], d = [NaN]; for (var i = 1; i < c.length; i++) { var ch = c[i] - c[i - 1]; u.push(Math.max(ch, 0)); d.push(Math.max(-ch, 0)); } var ru = rma(u, n), rd = rma(d, n); return ru.map(function (x, i) { return rd[i] === 0 ? 100 : x === 0 ? 0 : 100 - 100 / (1 + x / rd[i]); }); }
+function trs(h, l, c) { return h.map(function (x, i) { return i === 0 ? x - l[i] : Math.max(x - l[i], Math.abs(x - c[i - 1]), Math.abs(l[i] - c[i - 1])); }); }
+function dmi(h, l, c, n) {
+  var pdm = [NaN], mdm = [NaN], tr = trs(h, l, c); tr[0] = NaN;
+  for (var i = 1; i < h.length; i++) { var up = h[i] - h[i - 1], dn = l[i - 1] - l[i]; pdm.push(up > dn && up > 0 ? up : 0); mdm.push(dn > up && dn > 0 ? dn : 0); }
+  var rt = rma(tr, n), rp = rma(pdm, n), rm = rma(mdm, n);
+  var pdi = rp.map(function (x, i) { return 100 * x / rt[i]; }), mdi = rm.map(function (x, i) { return 100 * x / rt[i]; });
+  var dx = pdi.map(function (x, i) { var s = x + mdi[i]; return isNaN(s) ? NaN : s === 0 ? 0 : 100 * Math.abs(x - mdi[i]) / s; });
+  return { adx: rma(dx, n) };
+}
+function fmt(x, dp) { if (x == null || isNaN(x)) return '-'; if (dp == null) dp = Math.abs(x) >= 1000 ? 0 : Math.abs(x) >= 1 ? 2 : 4; return x.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
+function cross(a, b, i) { return a[i - 1] <= b[i - 1] && a[i] > b[i]; }
+function crossU(a, b, i) { return a[i - 1] >= b[i - 1] && a[i] < b[i]; }
+
+function analyze(bars) {
+  var N = bars.length, o = bars.map(function (b) { return b.o; }), h = bars.map(function (b) { return b.h; }), l = bars.map(function (b) { return b.l; }), c = bars.map(function (b) { return b.c; }), v = bars.map(function (b) { return b.v || 0; });
+  var emaF = ema(c, P.emaF), emaS = ema(c, P.emaS), rs = rsi(c, P.rsiLen), dm = dmi(h, l, c, P.adxLen), atr = rma(trs(h, l, c), P.atrLen), volAvg = sma(v, P.volLen);
+  var e12 = ema(c, 12), e26 = ema(c, 26), macd = e12.map(function (x, i) { return x - e26[i]; });
+  var firstM = macd.findIndex(function (x) { return !isNaN(x); });
+  var sigPart = ema(macd.slice(firstM), 9), sig = macd.map(function (x, i) { return i < firstM ? NaN : sigPart[i - firstM]; });
+  var hist = macd.map(function (x, i) { return x - sig[i]; });
+  var fifty = c.map(function () { return 50; });
+  var hasVolAll = v.some(function (x) { return x > 0; });
+
+  var pivots = [], ph1 = NaN, ph2 = NaN, phB1, phB2, pl1 = NaN, pl2 = NaN, plB1, plB2, n = P.piv;
+  var lastSig = 0, sigPrice = NaN, sigBar = -1, sigStop = NaN, sigTarget = NaN, markers = [];
+  for (var i = 1; i < N; i++) {
+    var j = i - n;
+    if (j >= n) {
+      var isH = true, isL = true;
+      for (var k = j - n; k <= j + n; k++) { if (k === j) continue; if (k < j ? h[k] > h[j] : h[k] >= h[j]) isH = false; if (k < j ? l[k] < l[j] : l[k] <= l[j]) isL = false; }
+      if (isH) { ph2 = ph1; phB2 = phB1; ph1 = h[j]; phB1 = j; pivots.unshift(h[j]); if (pivots.length > 40) pivots.pop(); }
+      if (isL) { pl2 = pl1; plB2 = plB1; pl1 = l[j]; plB1 = j; pivots.unshift(l[j]); if (pivots.length > 40) pivots.pop(); }
     }
-  });
+    var longRef = isNaN(emaS[i]) ? emaF[i] : emaS[i];
+    if (isNaN(longRef) || isNaN(rs[i]) || isNaN(sig[i - 1]) || isNaN(dm.adx[i])) continue;
+    var hv = hasVolAll && volAvg[i] > 0, volOk = !hv || v[i] > volAvg[i];
+    var buyRaw = (cross(macd, sig, i) || cross(rs, fifty, i)) && rs[i] > 50 && rs[i] < 70 && c[i] > longRef && dm.adx[i] >= P.adxMin && volOk && c[i] > o[i];
+    var stopHit = lastSig === 1 && !isNaN(sigStop) && c[i] < sigStop;
+    var brk = !isNaN(emaS[i - 1]) && crossU(c, emaS, i);
+    var sellRaw = ((crossU(macd, sig, i) || crossU(rs, fifty, i)) && rs[i] < 50 && c[i] < emaF[i] && c[i] < o[i]) || brk || stopHit;
+    var buyS = buyRaw && lastSig !== 1, sellS = sellRaw && lastSig !== -1 && !buyS;
+    if (buyS) { lastSig = 1; sigPrice = c[i]; sigBar = i; sigStop = c[i] - P.atrMult * atr[i]; sigTarget = c[i] + 2 * (c[i] - sigStop); markers.push({ time: bars[i].t, position: 'belowBar', color: '#26a69a', shape: 'arrowUp', text: 'B' }); }
+    if (sellS) { lastSig = -1; sigPrice = c[i]; sigBar = i; sigStop = NaN; sigTarget = NaN; markers.push({ time: bars[i].t, position: 'aboveBar', color: '#ef5350', shape: 'arrowDown', text: 'S' }); }
+    if (!isNaN(emaS[i - 1]) && cross(emaF, emaS, i)) markers.push({ time: bars[i].t, position: 'belowBar', color: '#f6c343', shape: 'circle', text: 'GC' });
+    if (!isNaN(emaS[i - 1]) && crossU(emaF, emaS, i)) markers.push({ time: bars[i].t, position: 'aboveBar', color: '#9e9e9e', shape: 'circle', text: 'DC' });
+  }
+  var L = N - 1, close = c[L], atrV = atr[L] || close * 0.02, adxV = dm.adx[L], rsiV = rs[L];
+  var longRefL = isNaN(emaS[L]) ? emaF[L] : emaS[L];
+  var upTrend = close > longRefL && (isNaN(emaS[L]) || emaF[L] > emaS[L]);
+  var downTrend = close < longRefL && (isNaN(emaS[L]) || emaF[L] < emaS[L]);
+  var hasVol = hasVolAll && volAvg[L] > 0;
+
+  var tol = atrV * 0.5, above = pivots.filter(function (p) { return p > close; }).sort(function (a, b) { return a - b; }), below = pivots.filter(function (p) { return p <= close; }).sort(function (a, b) { return b - a; });
+  function pick(arr) { var out = [], prev = NaN; arr.forEach(function (p) { if (out.length < P.srCount && (isNaN(prev) || Math.abs(p - prev) > tol)) { out.push(p); prev = p; } }); return out; }
+  var res = pick(above), sup = pick(below), nearRes = res[0], nearSup = sup[0];
+
+  var fl = Math.min(P.fibLook, N), s0 = N - fl, hiI = s0, loI = s0;
+  for (var a = s0; a < N; a++) { if (h[a] >= h[hiI]) hiI = a; if (l[a] <= l[loI]) loI = a; }
+  var uHi = h[hiI], uLo = l[hiI], uLoI = hiI; for (a = hiI; a >= s0; a--) if (l[a] < uLo) { uLo = l[a]; uLoI = a; }
+  if (uLoI === hiI) { uLo = l[loI]; uLoI = loI; }
+  var dLo = l[loI], dHi = h[loI], dHiI = loI; for (a = loI; a >= s0; a--) if (h[a] > dHi) { dHi = h[a]; dHiI = a; }
+  if (dHiI === loI) { dHi = h[hiI]; dHiI = hiI; }
+  var tlScore = (isNaN(pl2) ? 0 : pl1 > pl2 ? 1 : -1) + (isNaN(ph2) ? 0 : ph1 > ph2 ? 1 : -1);
+  var emaScore = upTrend ? 1 : downTrend ? -1 : 0;
+  var trendDir = tlScore > 0 ? 1 : tlScore < 0 ? -1 : emaScore;
+  var primUp = trendDir > 0 ? true : trendDir < 0 ? false : loI < hiI;
+  var fHi = primUp ? uHi : dHi, fLo = primUp ? uLo : dLo, fRng = fHi - fLo;
+  var fPos = fRng > 0 ? (primUp ? (fHi - close) / fRng : (close - fLo) / fRng) : NaN;
+  var fibAt = function (r) { return primUp ? fHi - fRng * r : fLo + fRng * r; };
+  var f382 = fibAt(0.382), f618 = fibAt(0.618), f786 = fibAt(0.786);
+
+  function tlAt(b1, p1, b2, p2, x) { return p2 + (p1 - p2) * (x - b2) / (b1 - b2); }
+  var tlHiNow = isNaN(ph2) ? NaN : tlAt(phB1, ph1, phB2, ph2, L);
+
+  var planStop = lastSig === 1 && !isNaN(sigStop) ? sigStop : close - P.atrMult * atrV, riskPS = close - planStop;
+  var rrRes = nearRes != null && riskPS > 0 ? (nearRes - close) / riskPS : NaN, rrLow = !isNaN(rrRes) && rrRes < P.minRR;
+  var score = (upTrend ? 1 : 0) + (adxV >= P.adxMin ? 1 : 0) + (lastSig === 1 ? 1 : 0) + (!isNaN(fPos) && primUp && fPos >= 0.236 && fPos <= 0.618 ? 1 : 0) + (!isNaN(rrRes) && !rrLow ? 1 : 0) + (hasVol && v[L] > volAvg[L] ? 1 : 0) + (rsiV >= 40 && rsiV <= 65 ? 1 : 0);
+  var allocPct = !upTrend || lastSig === -1 ? 0 : Math.min(P.maxAlloc, Math.max(0, (score - 1) * 5));
+
+  var trendTxt = upTrend ? (adxV >= P.adxMin ? 'ขาขึ้น (แข็งแรง)' : 'ขาขึ้น (แรงยังน้อย)') : downTrend ? (adxV >= P.adxMin ? 'ขาลง (แข็งแรง)' : 'ขาลง (แรงยังน้อย)') : 'ไซด์เวย์ / ยังไม่ชัด';
+  var tlTxt = isNaN(ph2) || isNaN(pl2) ? 'จุดกลับตัวยังไม่พอจะตีเส้น' : ph1 > ph2 && pl1 > pl2 ? 'ยอดและก้นยกสูงขึ้น = โครงสร้างขาขึ้น' : ph1 < ph2 && pl1 < pl2 ? 'ยอดและก้นต่ำลง = โครงสร้างขาลง' : ph1 < ph2 && pl1 > pl2 ? 'ยอดต่ำลงแต่ก้นยกสูง = บีบตัว รอเลือกทาง' : 'ยอดสูงขึ้นแต่ก้นต่ำลง = แกว่งกว้าง';
+  var fibZone = isNaN(fPos) ? '-' : primUp ? (fPos < 0 ? 'ทำยอดใหม่' : fPos < 0.236 ? 'ย่อน้อยกว่า 23.6% ใกล้ยอด อย่าไล่ราคา' : fPos < 0.382 ? 'ย่อตื้น 23.6–38.2% ยังแข็งแรง' : fPos <= 0.618 ? 'โซนย่อปกติ 38.2–61.8% = โซนรอซื้อ' : fPos <= 0.786 ? 'ย่อลึกเกิน 61.8% ระวัง' : fPos <= 1 ? 'ย่อลึกเกิน 78.6% เสี่ยงกลับเป็นขาลง' : 'หลุดจุดเริ่มคลื่น') : (fPos < 0 ? 'ทำก้นใหม่' : fPos < 0.382 ? 'เด้งน้อยกว่า 38.2% ขาลงยังแข็งแรง' : fPos <= 0.618 ? 'เด้งมาโซน 38.2–61.8% = แนวต้านของขาลง' : fPos <= 0.786 ? 'เด้งเกิน 61.8% ขาลงเริ่มอ่อน' : fPos <= 1 ? 'เด้งเกิน 78.6% ใกล้กลับเป็นขาขึ้น' : 'ทะลุยอดเดิม ขาลงจบแล้ว');
+  var histUp = hist[L] > hist[L - 1];
+  var momTxt = 'RSI ' + fmt(rsiV, 0) + (rsiV > 70 ? ' (ซื้อมากเกินไป)' : rsiV < 30 ? ' (ขายมากเกินไป อาจเด้ง)' : rsiV >= 50 ? ' (ฝั่งซื้อคุม)' : ' (ฝั่งขายคุม)') + ' • MACD ' + (macd[L] > sig[L] ? 'เหนือ Signal' : 'ใต้ Signal') + (histUp ? ' โมเมนตัมเพิ่ม' : ' โมเมนตัมแผ่ว') + ' • ADX ' + fmt(adxV, 0) + (adxV >= P.adxMin ? ' (มีเทรนด์)' : ' (ไซด์เวย์)');
+  var volTxt = !hasVol ? 'ไม่มีข้อมูล Volume' : 'Volume ' + fmt(v[L] / volAvg[L], 1) + ' เท่าของค่าเฉลี่ย' + (v[L] > volAvg[L] && close > o[L] ? ' ขึ้นพร้อม Volume = แรงซื้อจริง' : v[L] > volAvg[L] && close < o[L] ? ' ลงพร้อม Volume = แรงขายจริง' : '');
+
+  var act, why, buyNow = lastSig === 1 && sigBar === L, sellNow = lastSig === -1 && sigBar === L;
+  if (lastSig === 1 && close < sigStop) { act = 'ขาย / ตัดขาดทุน'; why = 'ราคาต่ำกว่าจุดตัดขาดทุน ' + fmt(sigStop) + ' วินัยสำคัญกว่าความหวัง'; }
+  else if (buyNow) { act = 'ซื้อได้ (สัญญาณ B)'; why = 'โมเมนตัมหักขึ้นในขาขึ้น ADX พอ Volume ยืนยัน' + (rrLow ? ' แต่ R:R แค่ 1:' + fmt(rrRes, 1) + ' ควรซื้อครึ่งเดียวหรือรอย่อ' : ''); }
+  else if (sellNow) { act = 'ขาย / ลดพอร์ต (สัญญาณ S)'; why = 'โมเมนตัมหักลงหรือหลุดเส้น EMA สำคัญ'; }
+  else if (lastSig === 1) { act = rrLow ? 'ถือต่อ แต่ไม่เพิ่มไม้' : 'ถือต่อ'; why = 'ยังไม่หลุด Stop ' + fmt(sigStop) + ' ทยอยขายแถวแนวต้าน ' + fmt(nearRes) + ' หรือเป้า ' + fmt(sigTarget); }
+  else if (trendDir < 0) { act = 'ยังไม่ซื้อ (ขาลง)'; why = 'ซื้อตอนนี้คือสวนเทรนด์ รอทะลุเส้นแนวโน้มขาลง' + (isNaN(tlHiNow) ? '' : ' (' + fmt(tlHiNow) + ')') + ' และกลับขึ้นเหนือ EMA200 (' + fmt(emaS[L]) + ') พร้อม Volume แล้วรอ B'; }
+  else if (trendDir > 0 && primUp && fPos >= 0.382 && fPos <= 0.618) { act = 'เตรียมซื้อ (ย่อเข้าโซน)'; why = 'ขาขึ้นย่อมาโซน Fibo ' + fmt(f618) + '–' + fmt(f382) + ' รอแท่งเขียว + RSI กลับเหนือ 50 ถ้าหลุด 61.8% ยกเลิก'; }
+  else if (trendDir > 0 && primUp && fPos < 0.382) { act = 'รอย่อ อย่าไล่ราคา'; why = 'ราคาใกล้ยอด R:R ไม่คุ้ม รอย่อแถว ' + fmt(f618) + '–' + fmt(f382) + ' หรือแนวรับ ' + fmt(nearSup); }
+  else if (trendDir > 0) { act = 'ระวัง ยังไม่ซื้อ'; why = 'ย่อลึกเกิน 61.8% ดูว่ายืน 78.6% (' + fmt(f786) + ') ได้ไหม'; }
+  else { act = 'รอ (ไซด์เวย์)'; why = 'ทิศทางไม่ชัด เล่นกรอบ ซื้อใกล้แนวรับ ' + fmt(nearSup) + ' ขายใกล้แนวต้าน ' + fmt(nearRes); }
+
+  return { emaF: emaF, emaS: emaS, markers: markers, res: res, sup: sup, primUp: primUp, fibAt: fibAt, lastSig: lastSig, sigStop: sigStop, sigTarget: sigTarget,
+    tl: { ph1: ph1, ph2: ph2, phB1: phB1, phB2: phB2, pl1: pl1, pl2: pl2, plB1: plB1, plB2: plB2 }, tlAt: tlAt, L: L,
+    rows: [['ราคาล่าสุด', fmt(close) + ' (' + bars[L].d + ')'], ['แนวโน้ม', trendTxt], ['เส้นแนวโน้ม', tlTxt], ['RSI / ADX', fmt(rsiV, 1) + ' / ' + fmt(adxV, 1)], ['แนวต้านใกล้สุด', nearRes == null ? 'ไม่มี (จุดสูงสุด)' : fmt(nearRes) + ' (+' + fmt((nearRes / close - 1) * 100, 1) + '%)'], ['แนวรับใกล้สุด', nearSup == null ? '-' : fmt(nearSup) + ' (' + fmt((nearSup / close - 1) * 100, 1) + '%)'], ['Fibo (' + (primUp ? 'ขาขึ้น' : 'ขาลง') + ')', fibZone], ['สัญญาณล่าสุด', lastSig === 1 ? 'B ที่ ' + fmt(sigPrice) + ' (' + (L - sigBar) + ' แท่งก่อน)' : lastSig === -1 ? 'S ที่ ' + fmt(sigPrice) + ' (' + (L - sigBar) + ' แท่งก่อน)' : 'ยังไม่มี'], ['Stop / เป้า', lastSig === 1 ? fmt(sigStop) + ' / ' + fmt(sigTarget) : 'ถ้าซื้อตอนนี้ Stop ' + fmt(planStop)], ['R:R ถึงแนวต้าน', isNaN(rrRes) ? '-' : '1 : ' + fmt(rrRes, 1) + (rrLow ? ' (ต่ำกว่าเกณฑ์ 1:2)' : ' (ผ่าน)')], ['สัดส่วนเงิน', allocPct + '% ของพอร์ต (คะแนน ' + score + '/7) • เสี่ยงไม่เกิน ' + P.riskPct + '%']],
+    act: act, actCls: /ซื้อได้|เตรียมซื้อ|ถือต่อ/.test(act) ? 'up' : /ขาย|ไม่ซื้อ|ระวัง/.test(act) ? 'dn' : 'yl',
+    full: '📈 แนวโน้ม: ' + trendTxt + ' • EMA50 ' + fmt(emaF[L]) + ' • EMA200 ' + fmt(emaS[L]) + '\n📐 เส้นแนวโน้ม: ' + tlTxt + '\n🌀 Fibo: ' + fibZone + ' • 38.2% ' + fmt(f382) + ' • 61.8% ' + fmt(f618) + ' • 78.6% ' + fmt(f786) + '\n⚡ ' + momTxt + '\n📊 ' + volTxt + '\n✅ หมูหยองแนะนำ: ' + act + '\n💡 เหตุผล: ' + why };
+}
+
+function draw(bars, A) {
+  var el = document.getElementById('chart');
+  var ch = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#0b0e14' }, textColor: '#c9ccd3' }, grid: { vertLines: { color: '#161a25' }, horzLines: { color: '#161a25' } }, rightPriceScale: { borderColor: '#2a2e39' }, timeScale: { borderColor: '#2a2e39' }, crosshair: { mode: 0 } });
+  var cs = ch.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350' });
+  cs.setData(bars.map(function (b) { return { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c }; }));
+  function line(arr, color) { var s = ch.addLineSeries({ color: color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); s.setData(bars.map(function (b, i) { return { time: b.t, value: arr[i] }; }).filter(function (p) { return !isNaN(p.value); })); }
+  line(A.emaF, '#ff9800'); line(A.emaS, '#ab47bc');
+  var t = A.tl;
+  function tline(b2, p2, b1, p1, color) { var s = ch.addLineSeries({ color: color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); s.setData([{ time: bars[b2].t, value: p2 }, { time: bars[A.L].t, value: A.tlAt(b1, p1, b2, p2, A.L) }]); }
+  if (!isNaN(t.ph2)) tline(t.phB2, t.ph2, t.phB1, t.ph1, t.ph1 < t.ph2 ? '#ef5350' : '#26a69a');
+  if (!isNaN(t.pl2)) tline(t.plB2, t.pl2, t.plB1, t.pl1, t.pl1 > t.pl2 ? '#26a69a' : '#8d2f2f');
+  A.res.forEach(function (p, i) { cs.createPriceLine({ price: p, color: '#ef5350', lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'แนวต้าน R' + (i + 1) }); });
+  A.sup.forEach(function (p, i) { cs.createPriceLine({ price: p, color: '#26a69a', lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'แนวรับ S' + (i + 1) }); });
+  [[0.382, '#26c6da'], [0.5, '#f6c343'], [0.618, '#ff9800'], [0.786, '#e040fb']].forEach(function (f) { cs.createPriceLine({ price: A.fibAt(f[0]), color: f[1], lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: 'Fibo' + (A.primUp ? '↑ ' : '↓ ') + (f[0] * 100).toFixed(1) + '%' }); });
+  if (A.lastSig === 1 && !isNaN(A.sigStop)) { cs.createPriceLine({ price: A.sigStop, color: '#ff1744', lineWidth: 1, lineStyle: 1, title: 'Stop' }); cs.createPriceLine({ price: A.sigTarget, color: '#76ff03', lineWidth: 1, lineStyle: 1, title: 'เป้า' }); }
+  cs.setMarkers(A.markers.sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; }));
+  ch.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - 160), to: bars.length + 5 });
+}
+
+function show(A) {
+  document.getElementById('status').style.display = 'none';
+  document.getElementById('out').style.display = 'block';
+  var act = document.getElementById('act'); act.textContent = '🐷 หมูหยองว่า: ' + A.act; act.className = 'act ' + A.actCls;
+  document.getElementById('tbl').innerHTML = A.rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('');
+  document.getElementById('full').textContent = A.full;
+}
+
+function run(j) {
+  if (!j.bars || j.bars.length < 30) throw new Error(j.error || 'ข้อมูลไม่พอ');
+  var A = analyze(j.bars); draw(j.bars, A); show(A);
+}
+window.MOO_RUN = run;
+if (!window.MOO_TEST) fetch(API + '?ohlc=' + encodeURIComponent(SYM) + '&tf=' + TF).then(function (r) { return r.json(); }).then(run).catch(function (e) {
+  document.getElementById('status').innerHTML = 'โหลดข้อมูล ' + SYM + ' ไม่ได้ (' + String(e.message || e).slice(0, 120) + ')<br><a class="btn" href="' + document.getElementById('tvlink').href + '">เปิดใน TradingView แทน</a>';
+});
 </script>
 </body>
 </html>
