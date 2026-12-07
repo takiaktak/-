@@ -47,7 +47,7 @@ const tail=new THREE.Group(); tail.position.set(0,1.1,-1.2); pig.add(tail);
 // หมูหยอง (โรยหน้า) เป็นหมวกเล็กๆ
 const hat=mk(new THREE.CylinderGeometry(.5,.62,.28,32),new THREE.MeshStandardMaterial({color:0xffd166}),0,.98,0); hat.position.set(0,.98,-.02); head.add(hat); head.add(mk(new THREE.SphereGeometry(.08,12,10),red,0,1.16,0));
 const floor=mk(new THREE.CircleGeometry(2.2,48),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.35}),0,-.31,0); floor.rotation.x=-Math.PI/2; S.add(floor);
-function resize(){const w=innerWidth,h=innerHeight; R.setSize(w,h,false); cam.aspect=w/h; cam.position.z=w/h<.8?8:6.2; cam.updateProjectionMatrix();} addEventListener('resize',resize); resize();
+function resize(){const w=innerWidth,h=innerHeight; R.setSize(w,h,false); cam.aspect=w/h; const a=w/h; cam.position.set(0,1.0,a<.8?12.5:(a<1.3?10.5:9)); cam.lookAt(0,.2,0); cam.updateProjectionMatrix();} addEventListener('resize',resize); resize();
 let speaking=false, jump=0, blink=0, nextBlink=2, yaw=0, drag=null, think=false;
 const ray=new THREE.Raycaster();
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,m:0};});
