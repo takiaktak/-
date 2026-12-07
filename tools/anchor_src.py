@@ -16,4 +16,4 @@ def anchor(d,x,y):
         d.line([x+dx-14,y-26,x+dx+14,y-28],fill='#1a1a1a',width=4)
         d.ellipse([x+dx-16,y+26,x+dx+16,y+38],fill='#f5b7a5')
     d.arc([x-20,y+28,x+20,y+52],20,160,fill='#b5523b',width=4)                          # smile
-    d.rectangle([x-200,y+240,x+200,y+290],fill='#0b2545'); d.text((x-60,y+250),'หมูหยอง',font=fs,fill='#ffd166')
+    d.rectangle([x-200,y+240,x+200,y+290],fill='#0b2545'); d.text((x,y+265),ANCHOR_NAME,font=fs,fill='#ffd166',anchor='mm')
