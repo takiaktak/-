@@ -393,16 +393,25 @@ function handleLineEvents_(payload) {
       replyLine_(ev.replyToken, ['สวัสดีครับ 🐷 หมูหยอง สนอง Need มาแล้วครับ\nพิมพ์ชื่อหุ้นมาได้เลย เช่น "PTT" หรือ "NVDA น่าซื้อมั้ย"\nเดี๋ยวหมูหยองวิเคราะห์กราฟ ข่าว และจุดตัดขาดทุนให้ครับ\n(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)']);
       return;
     }
-    if (ev.type !== 'message' || !ev.replyToken) return;
-    if (!ev.source || ev.source.type !== 'user') return;          // ตอบเฉพาะแชท 1:1
-    var uid = ev.source.userId;
-    var prof = lineProfile_(uid);
-    if (!prof) return;                                              // ยังไม่ได้แอดเพื่อน/บล็อกอยู่ → ไม่ตอบ
+    if (ev.type === 'join' && ev.replyToken) {
+      replyLine_(ev.replyToken, ['สวัสดีทุกคนครับ 🐷 หมูหยอง สนอง Need มาแล้วครับ\nในกลุ่มนี้ถ้าอยากให้หมูหยองตอบ ให้แท็ก @หมูหยอง สนอง Need แล้วพิมพ์ชื่อหุ้นนะครับ เช่น "@หมูหยอง สนอง Need PTT น่าซื้อมั้ย"\nไม่แท็ก หมูหยองจะเงียบ ไม่กวนครับ\n(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)']);
+      return;
+    }
+    if (ev.type !== 'message' || !ev.replyToken || !ev.source) return;
+    var st = ev.source.type, uid = ev.source.userId, prof = null;
+    if (st === 'user') {
+      prof = lineProfile_(uid);                                     // แชท 1:1 → ต้องเป็นเพื่อนหมูหยอง
+    } else if (st === 'group' || st === 'room') {
+      if (!mentionsMe_(ev.message)) return;                         // กลุ่ม → ตอบเฉพาะตอนถูกแท็ก
+      prof = groupMemberProfile_(ev.source, uid) || (uid ? { displayName: 'เพื่อนในกลุ่ม' } : null);
+    }
+    if (!prof) return;
     if (!ev.message || ev.message.type !== 'text') {
       replyLine_(ev.replyToken, ['หมูหยองอ่านได้แค่ข้อความตัวอักษรนะครับ 🐷 พิมพ์ชื่อหุ้นมาได้เลยครับ']);
       return;
     }
-    var q = String(ev.message.text || '').slice(0, 1000);
+    var q = stripMention_(ev.message).slice(0, 1000);
+    if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
     if (!chatQuotaOk_(uid)) {
       replyLine_(ev.replyToken, ['วันนี้หมูหยองตอบคุณ ' + prof.displayName + ' ครบโควตาแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ']);
       return;
@@ -413,6 +422,32 @@ function handleLineEvents_(payload) {
     replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
     try { logChat_(prof.displayName, q, ans); } catch (err2) { console.error(err2); }
   });
+}
+
+// กลุ่ม: หมูหยองถูกแท็กไหม (LINE ส่ง mention.mentionees[].isSelf มาให้)
+function mentionsMe_(msg) {
+  if (!msg || msg.type !== 'text') return false;
+  var ms = (msg.mention && msg.mention.mentionees) || [];
+  for (var i = 0; i < ms.length; i++) if (ms[i].isSelf) return true;
+  return /@\s*หมูหยอง/.test(String(msg.text || ''));
+}
+
+// ตัดข้อความแท็ก @หมูหยอง... ออก เหลือแต่คำถาม
+function stripMention_(msg) {
+  var t = String((msg && msg.text) || '');
+  var ms = ((msg && msg.mention && msg.mention.mentionees) || []).filter(function (m) { return m.isSelf; })
+    .sort(function (a, b) { return b.index - a.index; });
+  ms.forEach(function (m) { t = t.slice(0, m.index) + t.slice(m.index + m.length); });
+  return t.replace(/@\s*หมูหยอง\s*(สนอง\s*need)?/ig, '').trim();
+}
+
+function groupMemberProfile_(src, uid) {
+  if (!uid) return null;
+  var url = src.type === 'group'
+    ? 'https://api.line.me/v2/bot/group/' + encodeURIComponent(src.groupId) + '/member/' + encodeURIComponent(uid)
+    : 'https://api.line.me/v2/bot/room/' + encodeURIComponent(src.roomId) + '/member/' + encodeURIComponent(uid);
+  var r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true });
+  return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : null;
 }
 
 function lineProfile_(uid) {
