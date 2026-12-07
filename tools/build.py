@@ -30,14 +30,14 @@ ENGINE=os.environ.get('TTS','auto')   # auto = edge -> gtts fallback
 def tts(text,out):
     global ENGINE
     if ENGINE in('auto','edge'):
-        for attempt in range(2):
+        for attempt in range(6):
             try:
                 asyncio.run(_edge(text,out))
                 if os.path.getsize(out)>0: ENGINE='edge'; return
             except Exception as e: print('edge-tts failed:',str(e)[:120])
-            time.sleep(3)
-        if ENGINE=='edge': raise SystemExit('edge-tts failed')
-        ENGINE='gtts'
+            time.sleep(4*(attempt+1))
+        if ENGINE!='edge': ENGINE='gtts'
+        print('edge-tts unavailable for this segment, using gTTS')
     from gtts import gTTS
     raw=out+'.raw.mp3'; gTTS(text,lang='th').save(raw)
     # gTTS is slow-ish and plain: speed up a bit and brighten for a cute anchor tone
