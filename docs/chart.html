@@ -27,8 +27,8 @@
   new TradingView.widget({
     container_id: 'tv', autosize: true, symbol: s, interval: tf,
     timezone: 'Asia/Bangkok', theme: 'dark', style: '1', locale: 'th_TH',
-    toolbar_bg: '#131722', allow_symbol_change: true, hide_side_toolbar: false,
-    withdateranges: true, details: true,
+    toolbar_bg: '#131722', allow_symbol_change: true,
+    withdateranges: true, details: window.innerWidth > 700, hide_side_toolbar: window.innerWidth < 700,
     studies: [
       { id: 'MAExp@tv-basicstudies', inputs: { length: 50 } },
       { id: 'MAExp@tv-basicstudies', inputs: { length: 200 } },
