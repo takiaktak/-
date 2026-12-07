@@ -452,6 +452,18 @@ function broadcastDaily_() {
   return n;
 }
 
+/** เตือนครั้งเดียว: 8 ธ.ค. 2569 09:00 (ไทย) ให้ล็อกอิน TradingView ใน Chrome (ส่งหาเจ้าของ LINE_TO) กดรัน setupLoginReminder 1 ครั้ง */
+function setupLoginReminder() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendLoginReminder') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('sendLoginReminder').timeBased().at(new Date('2026-12-08T09:00:00+07:00')).create();
+  console.log('ตั้งเตือนล็อกอิน TradingView 09:00 พรุ่งนี้แล้ว');
+}
+function sendLoginReminder() {
+  var res = pushMessages_([{ type: 'text', text: '🔔 เช้านี้ช่วยล็อกอิน TradingView ใน Chrome ให้หมูหยองหน่อยนะคะ 🐷 หมูหยองจะได้อ่านกราฟของพี่ได้เลย (เปิด Chrome → เข้า tradingview.com → ล็อกอินแล้วทิ้งหน้าไว้)' }]);
+  console.log(res.code + ' ' + res.body);
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendLoginReminder') ScriptApp.deleteTrigger(t); });
+}
+
 function pushMessages_(messages) {
   var token = prop_('LINE_TOKEN', ''), to = prop_('LINE_TO', '');
   if (!token || !to) throw new Error('ยังไม่ได้ใส่ LINE_TOKEN หรือ LINE_TO ใน Script properties');
