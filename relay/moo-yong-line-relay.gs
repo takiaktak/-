@@ -81,12 +81,18 @@ function yahooSym_(s) {
 }
 
 /** ดึงแท่งเทียนรายวัน/รายสัปดาห์ให้หน้ากราฟหมูหยอง (เก็บแคช 10 นาที) */
+var OHLC_TF = { // tf: [interval ของ Yahoo, ช่วงข้อมูล, รวมกี่แท่งเป็น 1 แท่ง, แคชกี่วินาที]
+  '1': ['1m', '5d', 1, 60], '5': ['5m', '30d', 1, 120], '15': ['15m', '60d', 1, 180], '30': ['30m', '60d', 1, 300],
+  '60': ['60m', '730d', 1, 300], '120': ['60m', '730d', 2, 300], '240': ['60m', '730d', 4, 300],
+  'D': ['1d', '3y', 1, 600], 'W': ['1wk', '10y', 1, 1800], 'M': ['1mo', 'max', 1, 3600]
+};
 function ohlc_(sym, tf) {
-  var ys = yahooSym_(sym), wk = tf === 'W';
-  var key = 'OHLC_' + ys + (wk ? '_W' : '_D');
+  tf = OHLC_TF[tf] ? tf : 'D';
+  var cfg = OHLC_TF[tf], ys = yahooSym_(sym), intra = /^\d+$/.test(tf);
+  var key = 'OHLC2_' + ys + '_' + tf;
   var cache = CacheService.getScriptCache(), hit = cache.get(key);
   if (hit) return JSON.parse(hit);
-  var url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ys) + '?range=' + (wk ? '10y' : '3y') + '&interval=' + (wk ? '1wk' : '1d');
+  var url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ys) + '?range=' + cfg[1] + '&interval=' + cfg[0];
   var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (r.getResponseCode() !== 200) {
     r = UrlFetchApp.fetch(url.replace('query1', 'query2'), { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
@@ -94,20 +100,38 @@ function ohlc_(sym, tf) {
   }
   var res = JSON.parse(r.getContentText()).chart.result;
   if (!res || !res[0] || !res[0].timestamp) return { error: 'ไม่พบข้อมูล ' + ys };
-  var ts = res[0].timestamp, qd = res[0].indicators.quote[0], tz = res[0].meta.exchangeTimezoneName || 'UTC', bars = [], seen = {};
+  var ts = res[0].timestamp, qd = res[0].indicators.quote[0], tz = res[0].meta.exchangeTimezoneName || 'UTC';
+  var off = res[0].meta.gmtoffset || 0, bars = [], seen = {};
   for (var i = 0; i < ts.length; i++) {
-    if (qd.close[i] == null || qd.open[i] == null) continue;
-    var d = Utilities.formatDate(new Date(ts[i] * 1000), tz, 'yyyy-MM-dd');
-    if (seen[d]) bars.pop();
-    seen[d] = 1;
-    bars.push({ t: d, d: d, o: qd.open[i], h: qd.high[i], l: qd.low[i], c: qd.close[i], v: qd.volume[i] || 0 });
+    if (qd.close[i] == null || qd.open[i] == null || qd.high[i] == null) continue;
+    var b;
+    if (intra) {
+      var lt = ts[i] + off;                                   // เวลาท้องถิ่นของตลาด ให้แกนเวลาอ่านง่าย
+      b = { t: lt, d: Utilities.formatDate(new Date(ts[i] * 1000), tz, 'yyyy-MM-dd HH:mm'), o: qd.open[i], h: qd.high[i], l: qd.low[i], c: qd.close[i], v: qd.volume[i] || 0 };
+      var last = bars[bars.length - 1];
+      if (cfg[2] > 1 && last && last.n < cfg[2] && last.d.slice(0, 10) === b.d.slice(0, 10)) {   // รวมแท่ง 1 ชม. เป็น 2/4 ชม.
+        last.h = Math.max(last.h, b.h); last.l = Math.min(last.l, b.l); last.c = b.c; last.v += b.v; last.n++;
+        continue;
+      }
+      b.n = 1;
+    } else {
+      var d = Utilities.formatDate(new Date(ts[i] * 1000), tz, tf === 'M' ? 'yyyy-MM-01' : 'yyyy-MM-dd');
+      if (seen[d]) bars.pop();
+      seen[d] = 1;
+      b = { t: d, d: d, o: qd.open[i], h: qd.high[i], l: qd.low[i], c: qd.close[i], v: qd.volume[i] || 0 };
+    }
+    bars.push(b);
   }
-  var out = { sym: sym, ysym: ys, cur: res[0].meta.currency, bars: bars };
-  try { cache.put(key, JSON.stringify(out), 600); } catch (err) {}
+  bars.forEach(function (x) { delete x.n; });
+  if (bars.length > 1500) bars = bars.slice(-1500);
+  var out = { sym: sym, ysym: ys, tf: tf, cur: res[0].meta.currency, bars: bars };
+  try { cache.put(key, JSON.stringify(out), cfg[3]); } catch (err) {}
   return out;
 }
 
-function testOhlc() { var o = ohlc_('SET:PTT', 'D'); console.log(o.error || (o.bars.length + ' แท่ง ล่าสุด ' + JSON.stringify(o.bars[o.bars.length - 1]))); }
+function testOhlc() {
+  ['D', '240', '15', 'M'].forEach(function (tf) { var x = ohlc_('SET:PTT', tf); console.log(tf + ': ' + (x.error || (x.bars.length + ' แท่ง ล่าสุด ' + JSON.stringify(x.bars[x.bars.length - 1])))); });
+}
 
 /**
  * แปลงข้อความจาก TradingView ให้อ่านง่ายบนมือถือ

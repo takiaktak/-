@@ -28,7 +28,7 @@
 </head>
 <body>
 <header>🐷 <b>หมูหยอง สนอง Need</b> <span id="sym"></span>
-  <form id="f"><input id="q" placeholder="เช่น PTT, NVDA"><select id="tf"><option value="D">วัน</option><option value="W">สัปดาห์</option></select><button>ดู</button></form>
+  <form id="f"><input id="q" placeholder="เช่น PTT, NVDA"><select id="tf"><option value="1">1 นาที</option><option value="5">5 นาที</option><option value="15">15 นาที</option><option value="30">30 นาที</option><option value="60">1 ชม.</option><option value="120">2 ชม.</option><option value="240">4 ชม.</option><option value="D">วัน</option><option value="W">สัปดาห์</option><option value="M">เดือน</option></select><button>ดู</button></form>
 </header>
 <div id="chart"></div>
 <div id="status">กำลังโหลดกราฟ...</div>
@@ -49,18 +49,21 @@ var P = { emaF: 50, emaS: 200, piv: 10, srCount: 3, fibLook: 120, adxMin: 20, vo
 var qs = new URLSearchParams(location.search);
 var SYM = (qs.get('s') || qs.get('symbol') || 'SET:PTT').toUpperCase().replace(/[^A-Z0-9:._!^=-]/g, '');
 if (SYM.indexOf(':') < 0) SYM = (/^[A-Z]{1,6}$/.test(SYM) ? 'SET:' : '') + SYM;
-var TF = qs.get('tf') === 'W' ? 'W' : 'D';
+var TF_NAME = { '1': '1 นาที', '5': '5 นาที', '15': '15 นาที', '30': '30 นาที', '60': '1 ชม.', '120': '2 ชม.', '240': '4 ชม.', D: 'วัน', W: 'สัปดาห์', M: 'เดือน' };
+var TF = TF_NAME[qs.get('tf')] ? qs.get('tf') : 'D';
+var INTRA = /^\d+$/.test(TF);
 document.getElementById('q').value = SYM;
 document.getElementById('tf').value = TF;
+document.getElementById('tf').onchange = function () { document.getElementById('f').requestSubmit ? document.getElementById('f').requestSubmit() : document.getElementById('f').submit(); };
 document.getElementById('f').onsubmit = function (e) {
   e.preventDefault();
   var v = document.getElementById('q').value.trim().toUpperCase();
   if (v && v.indexOf(':') < 0) v = /^(BTC|ETH|SOL|XRP)/.test(v) ? 'CRYPTO:' + v.replace(/USDT?$/, '') : /^(GOLD|XAU)/.test(v) ? 'TVC:GOLD' : /^[A-Z]{1,6}$/.test(v) ? 'SET:' + v : v;
   location.search = '?s=' + encodeURIComponent(v) + '&tf=' + document.getElementById('tf').value;
 };
-document.getElementById('sym').textContent = SYM + ' • ' + (TF === 'W' ? 'สัปดาห์' : 'วัน');
+document.getElementById('sym').textContent = SYM + ' • ' + TF_NAME[TF];
 document.title = SYM + ' • หมูหยอง สนอง Need 🐷';
-document.getElementById('tvlink').href = document.getElementById('tvtop').href = 'https://th.tradingview.com/chart/?symbol=' + encodeURIComponent(SYM.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT'));
+document.getElementById('tvlink').href = document.getElementById('tvtop').href = 'https://th.tradingview.com/chart/?symbol=' + encodeURIComponent(SYM.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT')) + '&interval=' + TF;
 
 // ---------- คณิตอินดิเคเตอร์ (เหมือน Pine ta.*) ----------
 function sma(a, n) { var o = [], s = 0; for (var i = 0; i < a.length; i++) { s += a[i]; if (i >= n) s -= a[i - n]; o.push(i >= n - 1 ? s / n : NaN); } return o; }
@@ -173,7 +176,7 @@ function analyze(bars) {
 
 function draw(bars, A) {
   var el = document.getElementById('chart');
-  var ch = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#0b0e14' }, textColor: '#c9ccd3' }, grid: { vertLines: { color: '#161a25' }, horzLines: { color: '#161a25' } }, rightPriceScale: { borderColor: '#2a2e39' }, timeScale: { borderColor: '#2a2e39' }, crosshair: { mode: 0 } });
+  var ch = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#0b0e14' }, textColor: '#c9ccd3' }, grid: { vertLines: { color: '#161a25' }, horzLines: { color: '#161a25' } }, rightPriceScale: { borderColor: '#2a2e39' }, timeScale: { borderColor: '#2a2e39', timeVisible: INTRA, secondsVisible: false }, crosshair: { mode: 0 } });
   window.CH = ch;
   var cs = ch.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350' });
   cs.setData(bars.map(function (b) { return { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c }; }));
