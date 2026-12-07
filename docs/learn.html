@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ห้องเรียนหมูหยอง 🐷 ความรู้หุ้นพื้นฐาน</title>
+<meta property="og:title" content="ห้องเรียนหมูหยอง 🐷 ความรู้หุ้นพื้นฐาน อ่านจบใน 15 นาที">
+<meta property="og:description" content="เทรนด์ แนวรับต้าน Fibo RSI Volume สัญญาณ B/S จุดตัดขาดทุน และวิธีเลือกหุ้นแบบนักลงทุนระดับโลก">
+<style>
+:root{--bg:#0b0e14;--panel:#131722;--line:#2a2e39;--txt:#d1d4dc;--mut:#8a8f9c;--pink:#f8a5c2;--up:#26a69a;--dn:#ef5350;--yl:#f6c343}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.75 -apple-system,"Noto Sans Thai",sans-serif}
+header{padding:20px 16px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px;color:var(--pink)}header p{margin:4px 0 0;color:var(--mut);font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+nav a{font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:14px;color:var(--txt);text-decoration:none;white-space:nowrap}
+main{max-width:720px;margin:auto;padding:8px 16px 40px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:16px 0;scroll-margin-top:70px}
+h2{margin:0 0 6px;font-size:19px}h2 small{color:var(--mut);font-weight:400;font-size:13px}
+.tip{border-left:3px solid var(--pink);padding:6px 10px;background:#1b1f2b;border-radius:6px;margin:10px 0}
+.up{color:var(--up)}.dn{color:var(--dn)}.yl{color:var(--yl)}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:top}td:first-child{white-space:nowrap;color:var(--pink);padding-right:10px}
+.btn{display:inline-block;margin-top:8px;padding:8px 14px;background:var(--pink);color:#111;border-radius:8px;text-decoration:none;font-weight:700}
+footer{color:var(--mut);font-size:13px;text-align:center;padding:10px 16px 30px}
+</style></head><body>
+<header><h1>🐷 ห้องเรียนหมูหยอง</h1><p>ความรู้หุ้นพื้นฐานแบบย่อยง่าย อ่านทีละบท บทละ 1–2 นาที • ใช้คู่กับกราฟหมูหยอง</p></header>
+<nav><a href="#start">เริ่มที่นี่</a><a href="#trend">1 เทรนด์</a><a href="#sr">2 แนวรับต้าน</a><a href="#fibo">3 Fibo</a><a href="#rsi">4 RSI/MACD</a><a href="#vol">5 Volume</a><a href="#candle">6 แท่งเทียน</a><a href="#bs">7 สัญญาณหมูหยอง</a><a href="#risk">8 คุมความเสี่ยง</a><a href="#fund">9 พื้นฐาน</a><a href="#mind">10 ใจนิ่ง</a><a href="#ask">ถามหมูหยอง</a></nav>
+<main>
+
+<section id="start"><h2>👋 เริ่มที่นี่ <small>อ่านก่อนบทอื่น</small></h2>
+<p>หมูหยองดูหุ้นเป็น 3 ชั้น เรียงจากใหญ่ไปเล็ก</p>
+<ul><li><b>ธุรกิจดีไหม</b> (พื้นฐาน บทที่ 9) = ควรถือไหม</li><li><b>ทิศทางกราฟ</b> (บทที่ 1–6) = ซื้อตอนไหน</li><li><b>คุมความเสี่ยง</b> (บทที่ 8) = ซื้อเท่าไหร่ ขาดทุนแค่ไหนแล้วหยุด</li></ul>
+<div class="tip">กราฟคือพระเอก ส่วนอินดิเคเตอร์เป็นตัวช่วยยืนยัน ถ้าทุกตัวชี้ทางเดียวกันค่อยมั่นใจ ถ้าขัดกันให้รอ</div></section>
+
+<section id="trend"><h2>1. เทรนด์ <small>ไปทางไหน</small></h2>
+<ul><li><span class="up">ขาขึ้น</span> = ยอดใหม่สูงกว่ายอดเก่า และจุดต่ำใหม่สูงกว่าจุดต่ำเก่า</li><li><span class="dn">ขาลง</span> = ยอดต่ำลงเรื่อยๆ และจุดต่ำก็ต่ำลง</li><li><span class="yl">ไซด์เวย์</span> = วิ่งในกรอบ ไม่ไปไหน</li></ul>
+<p><b>เส้น EMA ในกราฟหมูหยอง</b> <span style="color:#ff9800">ส้ม = EMA50</span> (ระยะกลาง) <span style="color:#ab47bc">ม่วง = EMA200</span> (ระยะยาว)</p>
+<ul><li>ราคาอยู่เหนือเส้นม่วง = ภาพใหญ่ยังดี</li><li><b>GC (Golden Cross)</b> เส้นส้มตัดขึ้นเหนือม่วง = สัญญาณบวก</li><li><b>DC (Dead Cross)</b> เส้นส้มตัดลงใต้ม่วง = สัญญาณลบ</li></ul>
+<div class="tip">ADX มากกว่า 20 แปลว่ามีเทรนด์จริง ถ้าต่ำกว่า 20 สัญญาณตัดกันมักหลอก</div></section>
+
+<section id="sr"><h2>2. แนวรับ แนวต้าน <small>พื้นกับเพดาน</small></h2>
+<ul><li><span class="up">แนวรับ (เส้นเขียว S1 S2 S3)</span> = ราคาที่เคยมีคนรอซื้อเยอะ ลงมาถึงแล้วมักเด้ง</li><li><span class="dn">แนวต้าน (เส้นแดง R1 R2 R3)</span> = ราคาที่เคยมีคนรอขายเยอะ ขึ้นไปถึงแล้วมักชะลอ</li><li>ทะลุแนวต้านพร้อม Volume สูง แนวต้านเดิมมักกลายเป็นแนวรับใหม่</li><li>หลุดแนวรับ แนวรับเดิมมักกลายเป็นแนวต้าน</li></ul>
+<div class="tip">ซื้อใกล้แนวรับ ดีกว่าไล่ซื้อใกล้แนวต้าน เพราะจุดตัดขาดทุนอยู่ใกล้ และเป้าอยู่ไกล</div></section>
+
+<section id="fibo"><h2>3. Fibonacci <small>ย่อแค่ไหนยังปลอดภัย</small></h2>
+<p>หุ้นขาขึ้นไม่ได้ขึ้นเป็นเส้นตรง ต้องพักย่อบ้าง Fibo ช่วยวัดว่าย่อลึกแค่ไหน</p>
+<table><tr><td>38.2%</td><td>ย่อตื้น เทรนด์แข็งแรงมาก</td></tr><tr><td>50–61.8%</td><td>โซนย่อยอดนิยม หมูหยองชอบรอซื้อตรงนี้</td></tr><tr><td>หลุด 61.8%</td><td>เริ่มอันตราย เทรนด์อาจเปลี่ยน</td></tr><tr><td>78.6%</td><td>ด่านสุดท้าย หลุดถือว่าขาขึ้นจบ</td></tr></table>
+<div class="tip">กราฟหมูหยองหัน Fibo ตามเส้นแนวโน้มให้เองอัตโนมัติ ขาขึ้นวัดจากล่างขึ้นบน ขาลงวัดจากบนลงล่าง</div></section>
+
+<section id="rsi"><h2>4. RSI และ MACD <small>แรงส่งเหลือไหม</small></h2>
+<ul><li><b>RSI เกิน 50</b> = ฝั่งซื้อคุมเกม <b>เกิน 70</b> = ร้อนเกิน ระวังพักตัว <b>ต่ำกว่า 30</b> = ขายมากเกิน อาจเด้ง</li><li><b>MACD ตัดขึ้นเส้นสัญญาณ</b> = แรงส่งขาขึ้นเริ่มมา <b>ตัดลง</b> = แรงส่งแผ่ว</li><li>ราคาทำยอดใหม่ แต่ RSI ไม่ทำยอดใหม่ = เตือนว่าแรงเริ่มหมด (Divergence)</li></ul>
+<div class="tip">ตลาดมีเทรนด์ ให้เชื่อเส้น EMA มากกว่า ตลาดไซด์เวย์ ให้เชื่อ RSI มากกว่า</div></section>
+
+<section id="vol"><h2>5. Volume <small>คนเล่นเยอะไหม</small></h2>
+<table><tr><td>ราคาขึ้น + Vol ขึ้น</td><td class="up">ขึ้นแบบแข็งแรง มีคนเชื่อจริง</td></tr><tr><td>ราคาขึ้น + Vol ลด</td><td class="yl">ขึ้นแบบเหนื่อย ระวัง</td></tr><tr><td>ราคาลง + Vol พุ่ง</td><td class="dn">มีคนเทขายจริงจัง</td></tr><tr><td>Vol สูงผิดปกติ</td><td>มักเป็นจุดเริ่ม หรือจุดจบของเทรนด์</td></tr></table></section>
+
+<section id="candle"><h2>6. แท่งเทียน <small>ใครชนะวันนี้</small></h2>
+<ul><li><span class="up">แท่งเขียว</span> ปิดสูงกว่าเปิด <span class="dn">แท่งแดง</span> ปิดต่ำกว่าเปิด</li><li>ปิดใกล้ยอดของแท่ง = ฝั่งซื้อชนะ ปิดใกล้ก้นแท่ง = ฝั่งขายชนะ</li><li>แท่งยาวมาก = แรงส่งเยอะ ไส้ยาว = มีการตีกลับ</li></ul></section>
+
+<section id="bs"><h2>7. อ่านสัญญาณหมูหยอง <small>บนกราฟ</small></h2>
+<table><tr><td class="up">▲ B</td><td>สัญญาณซื้อ: MACD/RSI ตัดขึ้น ราคาเหนือ EMA200 ADX ≥ 20 Volume เกินค่าเฉลี่ย และเป็นแท่งเขียว ต้องผ่านครบ</td></tr><tr><td class="dn">▼ S</td><td>สัญญาณขาย: แรงส่งตัดลง หลุด EMA50 หลุด EMA200 หรือชนจุดตัดขาดทุน</td></tr><tr><td>Stop</td><td>จุดตัดขาดทุน = ราคาที่ซื้อ ลบ 1.5 เท่าของ ATR (ความผันผวนเฉลี่ย 14 วัน)</td></tr><tr><td>เป้า</td><td>อย่างน้อย 2 เท่าของระยะ Stop (R:R 1:2)</td></tr><tr><td>คะแนน 0–7</td><td>ยิ่งผ่านเกณฑ์มาก ยิ่งใส่เงินได้มาก สูงสุด 30% ของพอร์ต</td></tr></table>
+<p>ใต้กราฟหมูหยองจะสรุปเป็นคำเดียว เช่น <span class="up">ซื้อได้</span> / <span class="up">เตรียมซื้อ (ย่อเข้าโซน)</span> / <span class="yl">รอย่อ อย่าไล่ราคา</span> / <span class="dn">ยังไม่ซื้อ (ขาลง)</span></p>
+<a class="btn" href="chart.html?s=SET:PTT">ลองเปิดกราฟหมูหยอง</a></section>
+
+<section id="risk"><h2>8. คุมความเสี่ยง <small>สำคัญที่สุด</small></h2>
+<ul><li><b>เสี่ยงไม่เกิน 1% ของพอร์ตต่อการซื้อ 1 ครั้ง</b> พอร์ต 100,000 บาท ยอมเสียได้ไม่เกิน 1,000 บาทต่อไม้</li><li><b>จำนวนหุ้น</b> = เงินที่ยอมเสีย ÷ (ราคาซื้อ − ราคา Stop)</li><li><b>ใส่หุ้นตัวเดียวไม่เกิน 30%</b> ของพอร์ต</li><li><b>R:R ไม่ถึง 1:2 = ไม่เข้า</b> ต่อให้หุ้นดูดีแค่ไหน</li><li>ตั้ง Stop ตั้งแต่ก่อนซื้อ และทำตามจริง ห้ามเลื่อนหนี</li></ul>
+<div class="tip">ตัวอย่าง: ซื้อ 38 บาท Stop 36 บาท ยอมเสีย 1,000 บาท → ซื้อได้ 1,000 ÷ 2 = 500 หุ้น เป้าอย่างน้อย 42 บาท</div>
+<p class="yl">เครื่องหมาย C, Cash Balance, Turnover List ในตลาดหุ้นไทย = หุ้นเก็งกำไรร้อนแรง มือใหม่ควรเลี่ยง</p></section>
+
+<section id="fund"><h2>9. ดูพื้นฐานแบบนักลงทุนระดับโลก <small>ควรถือไหม</small></h2>
+<p><b>แนวคิดแบบบัฟเฟตต์</b></p><ul><li>ซื้อหุ้น = ซื้อธุรกิจ เข้าใจไหมว่าเขาทำเงินยังไงใน 10 ปีข้างหน้า</li><li>มีคูเมือง (Moat) คู่แข่งเลียนแบบยาก ผู้บริหารเก่งและซื่อสัตย์</li><li>ซื้อเมื่อราคาต่ำกว่ามูลค่าจริง เผื่อส่วนปลอดภัย (Margin of Safety)</li><li>ระวังบริษัทหนี้สูงช่วงดอกเบี้ยขาขึ้น</li></ul>
+<p><b>6 ประเภทหุ้นแบบปีเตอร์ ลินช์ และเมื่อไหร่ควรขาย</b></p>
+<table><tr><td>โตเร็ว</td><td>กำไรโต 20%+ ต่อปี • ขายเมื่อการเติบโตเริ่มตัน หรือ P/E แพงเกินการเติบโต</td></tr><tr><td>บริษัทใหญ่มั่นคง</td><td>โต 10–12% • ขายเมื่อขึ้นมา 30–50% แล้ว</td></tr><tr><td>โตช้า ปันผล</td><td>ถือรับปันผล • ขายเมื่อเสียส่วนแบ่งตลาด หรือปันผลไม่พอ</td></tr><tr><td>วัฏจักร</td><td>ขึ้นลงตามเศรษฐกิจ • ขายเมื่อกำไรพีค สต๊อกล้น P/E ดูถูกผิดปกติ</td></tr><tr><td>ฟื้นตัว</td><td>เคยแย่ กำลังฟื้น • ขายเมื่อใครๆ ก็รู้ว่าฟื้นแล้ว</td></tr><tr><td>สินทรัพย์ซ่อน</td><td>มีที่ดิน/ของมีค่าเกินราคาหุ้น • ขายเมื่อตลาดรับรู้มูลค่าแล้ว</td></tr></table>
+<div class="tip">PEG (P/E ÷ อัตราการเติบโต) ต่ำกว่า 1 = ราคายังไม่แพงเมื่อเทียบกับการเติบโต</div></section>
+
+<section id="mind"><h2>10. ใจนิ่ง ชนะตลาด</h2>
+<ul><li>คุมอารมณ์สำคัญกว่าความฉลาด ตลาดผันผวน = โอกาส ไม่ใช่ศัตรู</li><li>ข่าวดีที่ทุกคนรู้แล้ว มักสะท้อนในราคาไปแล้ว ("ซื้อตอนลือ ขายตอนข่าวออก")</li><li>ถ้าใครรอบตัวก็แนะนำหุ้นตัวเดียวกันหมด มักใกล้ยอดแล้ว</li><li>เลี่ยงหุ้นกระซิบ หุ้นร้อน และการกู้มาเล่น</li><li>ใช้เงินเย็น วางแผนก่อนซื้อทุกครั้ง</li></ul></section>
+
+<section id="ask"><h2>💬 ถามหมูหยองในไลน์</h2>
+<ul><li>แชทส่วนตัว: พิมพ์ชื่อหุ้นได้เลย เช่น <b>PTT น่าซื้อมั้ย</b></li><li>ในกลุ่ม: ต้องแท็กก่อน เช่น <b>@หมูหยอง สนอง Need NVDA</b> ไม่แท็กหมูหยองจะเงียบ</li><li>พิมพ์ <b>@หมูหยอง สนอง Need ความรู้</b> เพื่อรับลิงก์ห้องเรียนนี้</li><li>ถามได้คนละ 20 ครั้งต่อวัน</li></ul></section>
+</main>
+<footer>🐷 หมูหยอง สนอง Need • สรุปจากหนังสือและแนวคิดการลงทุนที่หมูหยองศึกษา เขียนใหม่ให้อ่านง่าย<br>เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</footer>
+</body></html>
