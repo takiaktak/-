@@ -361,7 +361,7 @@ function sendDailyClip() {
   var messages = texts.map(function (t) { return { type: 'text', text: t }; });
   messages.push({ type: 'video', originalContentUrl: base + ep.video, previewImageUrl: base + ep.preview });
   var res = pushMessages_(messages);
-  if (res.code === 200) { props.setProperty('CLIP_SENT_DATE', today); console.log('ส่งหมูหยองนิวส์ ' + today + ' แล้ว'); }
+  if (res.code === 200) { props.setProperty('CLIP_SENT_DATE', today); console.log('ส่งหมูหยองนิวส์ ' + today + ' แล้ว'); try { broadcastDaily_(); } catch (e) { console.error(e); } }
   else console.error('ส่งคลิปไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
 
@@ -375,6 +375,81 @@ function testSendLatestClip() {
   messages.push({ type: 'video', originalContentUrl: base + ep.video, previewImageUrl: base + ep.preview });
   var res = pushMessages_(messages);
   console.log(res.code + ' ' + res.body);
+}
+
+/* ================= 📣 กระจายรายงานเช้า + คลิปไปทุกแชทที่หมูหยองอยู่ =================
+ * จำ ID ของกลุ่ม/ห้อง/เพื่อนจาก webhook ไว้ในชีตแท็บ "ปลายทาง" (ฟรี ไม่กินโควตา)
+ * ส่งจริงต่อเมื่อ Script property BROADCAST_ENABLED = 1 เท่านั้น (ปิดไว้ก่อน รอผู้ใช้ยืนยันเรื่องโควต้า 300 ข้อความ/เดือน)
+ * BROADCAST_MODE = full (ข้อความสรุป + คลิป) | link (ข้อความสั้น + ลิงก์ ประหยัดโควตา)
+ */
+function destSheet_() {
+  var ss = alertSheet_().getParent();
+  var sh = ss.getSheetByName('ปลายทาง') || ss.insertSheet('ปลายทาง');
+  if (sh.getLastRow() === 0) sh.appendRow(['id', 'ประเภท', 'เห็นครั้งแรก', 'สถานะ']);
+  return sh;
+}
+function destIdOf_(src) { return src ? (src.groupId || src.roomId || src.userId || '') : ''; }
+function trackDest_(ev) {
+  var src = ev.source, id = destIdOf_(src);
+  if (!id) return;
+  var cache = CacheService.getScriptCache(), ck = 'DEST_' + id;
+  var gone = ev.type === 'leave' || ev.type === 'unfollow';
+  if (!gone && cache.get(ck)) return;
+  var sh = destSheet_(), rows = sh.getDataRange().getValues(), row = -1;
+  for (var i = 1; i < rows.length; i++) if (rows[i][0] === id) { row = i + 1; break; }
+  var type = src.groupId ? 'group' : src.roomId ? 'room' : 'user';
+  if (gone) { if (row > 0) sh.getRange(row, 4).setValue('ออกแล้ว'); cache.remove(ck); return; }
+  if (row < 0) sh.appendRow([id, type, new Date(), 'ใช้งาน']);
+  else if (rows[row - 1][3] !== 'ใช้งาน') sh.getRange(row, 4).setValue('ใช้งาน');
+  cache.put(ck, '1', 21600);
+}
+function destList_() {
+  var rows = destSheet_().getDataRange().getValues(), out = [];
+  for (var i = 1; i < rows.length; i++) if (rows[i][3] === 'ใช้งาน' && rows[i][0]) out.push({ id: rows[i][0], type: rows[i][1] });
+  return out;
+}
+/** ดูจำนวนปลายทางและประมาณโควตา/เดือน (กดรันเอง) */
+function broadcastEstimate() {
+  var d = destList_(), per = prop_('BROADCAST_MODE', 'full') === 'link' ? 1 : 2;
+  console.log('ปลายทาง ' + d.length + ' แห่ง (กลุ่ม/ห้องนับตามจำนวนสมาชิกจริงของ LINE) | ข้อความต่อวัน/ปลายทาง ' + per + ' | ขั้นต่ำต่อเดือน ≈ ' + (d.length * per * 30) + ' จากโควตาฟรี 300');
+}
+function latestEp_() {
+  var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/'); if (base.slice(-1) !== '/') base += '/';
+  var ep = JSON.parse(UrlFetchApp.fetch(base + 'latest.json?t=' + Date.now()).getContentText());
+  return { base: base, ep: ep };
+}
+function reportMessages_(mode) {
+  var l = latestEp_(), ep = l.ep, base = l.base;
+  if (mode === 'link') {
+    var t = String(ep.text || '').split('\n').slice(0, 6).join('\n');
+    return [{ type: 'text', text: t + '\n\n▶️ ดูคลิป/รายงานเต็ม: ' + base + 'index.html\n(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)' }];
+  }
+  var msgs = splitLong_(String(ep.text || '🎙️ หมูหยองนิวส์')).slice(0, 4).map(function (x) { return { type: 'text', text: x }; });
+  msgs.push({ type: 'video', originalContentUrl: base + ep.video, previewImageUrl: base + ep.preview });
+  return msgs;
+}
+function replyLatestReport_(token) {
+  var msgs;
+  try { msgs = reportMessages_('full').slice(0, 5); } catch (e) { msgs = [{ type: 'text', text: 'ตอนนี้ยังไม่มีรายงานล่าสุดค่ะ 🐷 ลองใหม่หลังรายงานเช้านะคะ' }]; }
+  UrlFetchApp.fetch(LINE_REPLY_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ replyToken: token, messages: msgs }) });
+}
+/** ส่งรายงานให้ทุกปลายทาง (ยกเว้นเจ้าของที่ได้ส่งไปแล้ว) ถ้าเปิดใช้เท่านั้น */
+function broadcastDaily_() {
+  if (prop_('BROADCAST_ENABLED', '0') !== '1') return 0;
+  var props = PropertiesService.getScriptProperties(), today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  if (props.getProperty('BROADCAST_SENT_DATE') === today) return 0;
+  var msgs = reportMessages_(prop_('BROADCAST_MODE', 'full')), owner = prop_('LINE_TO', ''), n = 0;
+  destList_().forEach(function (d) {
+    if (d.id === owner) return;
+    var r = UrlFetchApp.fetch(LINE_PUSH_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ to: d.id, messages: msgs }) });
+    if (r.getResponseCode() === 200) n++; else console.error('broadcast ' + d.id + ' ' + r.getResponseCode() + ' ' + r.getContentText());
+    Utilities.sleep(300);
+  });
+  props.setProperty('BROADCAST_SENT_DATE', today);
+  console.log('กระจายรายงานแล้ว ' + n + ' แห่ง');
+  return n;
 }
 
 function pushMessages_(messages) {
@@ -435,6 +510,7 @@ var MOO_PERSONA =
 
 function handleLineEvents_(payload) {
   (payload.events || []).forEach(function (ev) {
+    try { trackDest_(ev); } catch (e) { console.error('trackDest ' + e); }
     if (ev.type === 'follow' && ev.replyToken) {
       replyLine_(ev.replyToken, [HOW_TO]);
       return;
@@ -477,6 +553,9 @@ function handleLineEvents_(payload) {
     if (!prof) return;
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
     if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO]); return; }
+    if (/^(รายงาน|ข่าววันนี้|สรุปวันนี้|หมูหยองนิวส์|ขอรายงาน)/.test(q)) {   // ดึงรายงาน+คลิปล่าสุดด้วย reply (ฟรี ไม่กินโควตา push)
+      replyLatestReport_(ev.replyToken); return;
+    }
     var TEACH = /คืออะไร|คืออะไร|คือไร|คืออ|อธิบาย|หมายความ|แปลว่า|ต่างกัน|อ่านยังไง|ดูยังไง|ใช้ยังไง.+|ทำไม|ครูหมูหยอง|ขอตัวอย่าง|สอน.{3,}|เปรียบเทียบ|งง|ไม่เข้าใจ|เริ่มยังไง|หมายถึง/;
     var teachMode = TEACH.test(q) && !/^(help|ใช้ยังไง)$/i.test(q) && q.length > 4;
     if (!teachMode && (/^(ความรู้|ห้องเรียน|เรียน|สอน|คู่มือ|มือใหม่|เริ่มต้น)/i.test(q) || /ห้องเรียนหมูหยอง|ขอความรู้|ความรู้พื้นฐาน/.test(q))) {
