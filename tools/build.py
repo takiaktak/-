@@ -18,6 +18,7 @@ if _pp and os.path.exists(_pp): PRESENTER=Image.open(_pp).convert('RGBA')
 exec(open(os.path.join(os.path.dirname(__file__),'anchor_src.py'),encoding='utf-8').read())
 def strip(s): return ''.join(ch for ch in s if ord(ch)<0x2000 or 0x2010<=ord(ch)<=0x2030)
 SHOW='หมูหยองนิวส์'
+ANCHOR_NAME=os.environ.get('ANCHOR_NAME','พ่อหนุ่มหัวหยอง')
 def slide(seg,i,n,mouth):
     im=Image.new('RGB',(W,H),'#10192b'); d=ImageDraw.Draw(im)
     d.rectangle([0,0,W,120],fill='#1d2c4a'); d.text((60,28),strip(seg['title']),font=ft,fill='#ffd166')
@@ -28,6 +29,7 @@ def slide(seg,i,n,mouth):
         anchor(d,1080,430)
     if mouth and PRESENTER is None:
         x,y=1080,370; d.ellipse([x-14,y+38,x+14,y+64],fill='#b8405e'); d.ellipse([x-8,y+52,x+8,y+62],fill='#ff8fab')
+    d.rounded_rectangle([860,545,1220,590],14,fill='#1f6feb'); d.text((880,552),ANCHOR_NAME,font=fs,fill='#fff')
     d.rectangle([0,600,W,660],fill='#1f6feb'); d.text((30,612),SHOW+'  •  '+strip(seg['title']),font=fs,fill='#fff')
     d.text((60,670),f'หมูหยอง ชนะหุ้น  |  {i+1}/{n}  |  ไม่ใช่คำแนะนำการลงทุน ผู้ลงทุนตัดสินใจเอง',font=fs,fill='#8899bb')
     return im
