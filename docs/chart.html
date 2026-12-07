@@ -16,9 +16,9 @@
   #status{padding:30px 16px;text-align:center;color:var(--mut)}
   .wrap{padding:10px 12px 30px;max-width:900px;margin:auto}
   .act{font-size:18px;font-weight:700;margin:6px 0}
-  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
-  td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-  td:first-child{color:var(--mut);white-space:nowrap;width:38%}
+  #tbl{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  #tbl td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  #tbl td:first-child{color:var(--mut);white-space:nowrap;width:38%}
   .full{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:14px;line-height:1.6}
   .legend{font-size:12px;color:var(--mut);margin:6px 0}
   .legend span{margin-right:10px}
@@ -173,6 +173,7 @@ function analyze(bars) {
 function draw(bars, A) {
   var el = document.getElementById('chart');
   var ch = LightweightCharts.createChart(el, { autoSize: true, layout: { background: { color: '#0b0e14' }, textColor: '#c9ccd3' }, grid: { vertLines: { color: '#161a25' }, horzLines: { color: '#161a25' } }, rightPriceScale: { borderColor: '#2a2e39' }, timeScale: { borderColor: '#2a2e39' }, crosshair: { mode: 0 } });
+  window.CH = ch;
   var cs = ch.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350' });
   cs.setData(bars.map(function (b) { return { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c }; }));
   function line(arr, color) { var s = ch.addLineSeries({ color: color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); s.setData(bars.map(function (b, i) { return { time: b.t, value: arr[i] }; }).filter(function (p) { return !isNaN(p.value); })); }
