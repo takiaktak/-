@@ -59,7 +59,7 @@ document.getElementById('f').onsubmit = function (e) {
 };
 document.getElementById('sym').textContent = SYM + ' • ' + (TF === 'W' ? 'สัปดาห์' : 'วัน');
 document.title = SYM + ' • หมูหยอง สนอง Need 🐷';
-document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/eRJVKN4W/?symbol=' + encodeURIComponent(SYM.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT'));
+document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/?symbol=' + encodeURIComponent(SYM.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT'));
 
 // ---------- คณิตอินดิเคเตอร์ (เหมือน Pine ta.*) ----------
 function sma(a, n) { var o = [], s = 0; for (var i = 0; i < a.length; i++) { s += a[i]; if (i >= n) s -= a[i - n]; o.push(i >= n - 1 ? s / n : NaN); } return o; }
