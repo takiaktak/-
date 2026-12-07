@@ -383,9 +383,8 @@ var MOO_PERSONA =
   'ห้ามขอหรือรับรหัสผ่าน เลขบัญชี หรือข้อมูลส่วนตัว ห้ามรับปากผลตอบแทน ' +
   'ถ้าเป็นเรื่องอื่นที่ไม่เกี่ยวกับการลงทุน ตอบสั้นๆ อย่างเป็นมิตรได้ ' +
   'ปิดท้ายทุกครั้งด้วย "(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)" ' +
-  'และถ้าพูดถึงหุ้นตัวใดตัวหนึ่ง ปิดท้ายด้วยลิงก์ 2 บรรทัดนี้ (แทน ตลาด:ชื่อย่อ เช่น SET:PTT, NASDAQ:NVDA, CRYPTO:BTC, TVC:GOLD) ' +
-  '"🐷 กราฟหมูหยอง (B/S แนวรับต้าน Fibo Stop): https://takiaktak.github.io/-/chart.html?s=ตลาด:ชื่อย่อ" และ ' +
-  '"📈 TradingView: https://th.tradingview.com/chart/?symbol=ตลาด%3Aชื่อย่อ"';
+  'และถ้าพูดถึงหุ้นตัวใดตัวหนึ่ง ให้ใส่ลิงก์เดียวเท่านั้น (ห้ามใส่ลิงก์อื่น) บรรทัดสุดท้ายเป็น ' +
+  '"📊 ดูกราฟหมูหยอง + ปุ่มเปิด TradingView: https://takiaktak.github.io/-/chart.html?s=ตลาด:ชื่อย่อ" (แทน ตลาด:ชื่อย่อ เช่น SET:PTT, NASDAQ:NVDA, CRYPTO:BTC, TVC:GOLD)';
 
 function handleLineEvents_(payload) {
   (payload.events || []).forEach(function (ev) {
