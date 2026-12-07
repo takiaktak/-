@@ -4,7 +4,7 @@ episode = {"date":"YYYY-MM-DD","text":"LINE text summary","segments":[{"title":.
 import sys, os, json, subprocess, asyncio, wave, struct, math, shutil
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts, time
-VOICE=os.environ.get('VOICE','th-TH-PremwadeeNeural'); RATE=os.environ.get('RATE','+0%'); PITCH=os.environ.get('PITCH','+12Hz')
+VOICE=os.environ.get('VOICE','th-TH-NiwatNeural'); RATE=os.environ.get('RATE','+0%'); PITCH=os.environ.get('PITCH','+25Hz')
 W,H=1280,720; FPS=12
 def font(name,size):
     for p in [f'/usr/share/fonts/opentype/tlwg/{name}.otf', f'/usr/share/fonts/truetype/tlwg/{name}.ttf']:
@@ -47,7 +47,7 @@ def tts(text,out):
     from gtts import gTTS
     raw=out+'.raw.mp3'; gTTS(text,lang='th').save(raw)
     # gTTS is slow-ish and plain: speed up a bit and brighten for a cute anchor tone
-    subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','rubberband=pitch=1.12:formant=preserved:tempo=1.18'),out],check=True)
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','asetrate=24000*0.90,aresample=24000,atempo=1.25'),out],check=True)
 def main(ep_path):
     global SHOW
     ep=json.load(open(ep_path,encoding='utf-8')); SHOW=ep.get('show',SHOW); lesson=ep.get('lesson'); date=('learn-'+lesson) if lesson else ep['date']; segs=ep['segments']
