@@ -23,6 +23,16 @@
   var s = (q.get('s') || q.get('symbol') || 'SET:SET').toUpperCase().replace(/[^A-Z0-9:._!-]/g, '');
   var tf = (q.get('tf') || 'D').replace(/[^0-9DWM]/g, '') || 'D';
   document.getElementById('sym').textContent = s;
+  // หุ้นไทย (SET/mai/TFEX) ดูในกราฟฝังเว็บไม่ได้เพราะลิขสิทธิ์ข้อมูล จึงพาไปเปิดใน TradingView แทน
+  if (/^(SET|MAI|TFEX):/.test(s)) {
+    var tvUrl = 'https://th.tradingview.com/chart/?symbol=' + encodeURIComponent(s);
+    document.getElementById('tv').innerHTML = '<div style="padding:40px 20px;text-align:center;line-height:1.7">' +
+      '🇹🇭 หุ้นไทยต้องเปิดดูในแอป/เว็บ TradingView<br>กำลังพาไปที่กราฟ <b>' + s + '</b>...<br><br>' +
+      '<a href="' + tvUrl + '" style="display:inline-block;padding:10px 18px;background:#f7a1c4;color:#111;border-radius:8px;text-decoration:none;font-weight:bold">เปิดกราฟใน TradingView</a>' +
+      '<div style="margin-top:14px;font-size:12px;opacity:.7">ตั้งธีมดำใน TradingView ได้ที่เมนูโปรไฟล์ → ธีมมืด</div></div>';
+    setTimeout(function () { location.href = tvUrl; }, 1500);
+    throw 'thai-stock';
+  }
   document.title = s + ' • กราฟหมูหยอง 🐷';
   new TradingView.widget({
     container_id: 'tv', autosize: true, symbol: s, interval: tf,
