@@ -1,0 +1,437 @@
+/**
+ * 🐷 หมูหยอง LINE Relay (Google Apps Script)
+ * รับแจ้งเตือนจาก TradingView (Webhook) แล้วส่งต่อเข้า LINE ผ่าน LINE Messaging API
+ *
+ * ตั้งค่าที่ "การตั้งค่าโปรเจกต์ > คุณสมบัติของสคริปต์ (Script properties)":
+ *   LINE_TOKEN    = Channel access token (long-lived) ของบอทหมูหยอง
+ *   LINE_TO       = User ID ของคุณ (ขึ้นต้นด้วย U...) หรือ Group ID (C...)
+ *   SECRET_KEY    = รหัสลับที่คุณตั้งเอง ใช้ต่อท้าย URL ?key=... กันคนอื่นยิงมั่ว
+ *   BATCH_MINUTES = (ไม่บังคับ) 0 = ส่งทันที (ค่าเริ่มต้น)
+ *                   5 = รวบแจ้งเตือนทุก 5 นาทีเป็นข้อความเดียว ประหยัดโควตา LINE ฟรี 300 ข้อความ/เดือน
+ *                   (ถ้าใช้ ต้องกดรันฟังก์ชัน setupBatchTrigger หนึ่งครั้ง)
+ *   MAX_PUSHES_PER_FLUSH = (ไม่บังคับ) ส่งได้กี่ push ต่อรอบ ค่าเริ่มต้น 2 (1 push = 5 กล่อง = นับโควตา 1)
+ *   CLIP_URL      = (ไม่บังคับ) ที่อยู่คลิปหมูหยองนิวส์ ค่าเริ่มต้น https://takiaktak.github.io/-/
+ *   GEMINI_KEY    = (สำหรับตอบแชทเพื่อน) API key ฟรีจาก aistudio.google.com
+ *   GEMINI_MODEL  = (ไม่บังคับ) ค่าเริ่มต้น gemini-2.5-flash
+ *   CHAT_DAILY_LIMIT = (ไม่บังคับ) ตอบได้กี่ครั้ง/คน/วัน ค่าเริ่มต้น 20
+ *   ALERT_SHEET_ID = ไม่ต้องใส่เอง ระบบสร้างชีต "หมูหยอง Alert Log" ให้อัตโนมัติตอนแจ้งเตือนแรก
+ *
+ * 🎬 หมูหยองนิวส์รายวัน: กดรันฟังก์ชัน setupDailyClipTrigger หนึ่งครั้ง
+ *    ระบบจะส่ง "ข้อความสรุป + คลิปหมูหยองเกิร์ล" ใน push เดียว (นับโควตา 1) ทุกวันตามเวลาที่ตั้ง
+ *
+ * รูปแบบข้อความจาก Pine: ใช้ "\n" ขึ้นบรรทัดใหม่ได้เลย เช่น
+ *   alert("🐷 หมูหยอง PTT (1D)\n📈 สัญญาณ: B ซื้อ\n🎯 เป้า 35.00\n🛑 Stop 32.00\n💡 คำแนะนำ: ...")
+ */
+
+var LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push';
+var QUEUE_KEY = 'MOO_QUEUE';
+var MAX_TEXT = 4900; // LINE รับได้ 5,000 ตัวอักษรต่อข้อความ
+
+function prop_(name, def) {
+  var v = PropertiesService.getScriptProperties().getProperty(name);
+  return (v === null || v === '') ? def : v;
+}
+
+/** TradingView ยิง POST มาที่นี่ */
+function doPost(e) {
+  var body = (e && e.postData && e.postData.contents) || '';
+  // 💬 แชทจากเพื่อนใน LINE (LINE webhook ส่ง JSON ที่มี events มา; ไม่ต้องมี key
+  //    เพราะตอบได้เฉพาะ replyToken จริงจาก LINE และคนที่เป็นเพื่อนหมูหยองเท่านั้น)
+  if (body.charAt(0) === '{' && body.indexOf('"events"') > -1 && body.indexOf('"destination"') > -1) {
+    try { handleLineEvents_(JSON.parse(body)); } catch (err) { console.error('ตอบแชทไม่สำเร็จ: ' + err); }
+    return ContentService.createTextOutput('ok');
+  }
+  var key = (e && e.parameter && e.parameter.key) || '';
+  if (key !== prop_('SECRET_KEY', '__unset__')) {
+    return ContentService.createTextOutput('forbidden');
+  }
+  var text = formatAlert_(body);
+  if (!text) return ContentService.createTextOutput('empty');
+  try { logAlert_(text); } catch (err) { console.error('บันทึกชีตไม่สำเร็จ: ' + err); }
+
+  if (Number(prop_('BATCH_MINUTES', '0')) > 0) {
+    enqueue_(text);   // โหมดรวบส่ง: รอตัวตั้งเวลาส่ง
+  } else {
+    sendTexts_([text]); // โหมดปกติ: ส่งทันที
+  }
+  return ContentService.createTextOutput('ok');
+}
+
+/** เปิด URL ในเบราว์เซอร์เพื่อเช็กว่าเว็บแอปทำงานอยู่ */
+function doGet() {
+  return ContentService.createTextOutput('🐷 หมูหยอง LINE relay พร้อมทำงาน');
+}
+
+/**
+ * แปลงข้อความจาก TradingView ให้อ่านง่ายบนมือถือ
+ * - ข้อความยาว (คำแนะนำเต็ม) ให้ Pine ใช้ "\n" ขึ้นบรรทัดใหม่ ระบบจะคงบรรทัดไว้ตามนั้น
+ * - ข้อความแบบเก่าบรรทัดเดียวที่คั่นด้วย " | " จะถูกแตกเป็นหลายบรรทัดให้อัตโนมัติ
+ * - รับ JSON ได้ด้วย เช่น {"text":"..."}
+ */
+function formatAlert_(raw) {
+  raw = String(raw || '').trim();
+  if (!raw) return '';
+  if (raw.charAt(0) === '{') {
+    try {
+      var o = JSON.parse(raw);
+      raw = String(o.text || o.message || o.msg || raw);
+    } catch (err) {}
+  }
+  var t = raw.replace(/\r\n/g, '\n').replace(/\\n/g, '\n'); // รองรับทั้งขึ้นบรรทัดจริง และตัวอักษร \n
+  if (t.indexOf('\n') < 0) {
+    t = t.replace(/\s\|\s/g, '\n').replace(/\s→\s/g, '\n→ ');
+  }
+  t = t.replace(/\n{3,}/g, '\n\n').trim();
+  var now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM HH:mm');
+  return t + '\n🕒 ' + now;
+}
+
+// คิวเก็บใน CacheService (รับได้ ~100KB และเก็บได้ 6 ชม.) เพราะข้อความคำแนะนำอาจยาวเกินที่ Script properties รับได้
+function readQueue_() {
+  return JSON.parse(CacheService.getScriptCache().get(QUEUE_KEY) || '[]');
+}
+function writeQueue_(q) {
+  CacheService.getScriptCache().put(QUEUE_KEY, JSON.stringify(q), 21600);
+}
+
+function enqueue_(text) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var q = readQueue_();
+    q.push(text);
+    while (q.length > 1 && JSON.stringify(q).length > 90000) q.shift(); // กันคิวล้น ตัดอันเก่าทิ้ง
+    writeQueue_(q);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** ตัดข้อความยาวเป็นท่อน ๆ ไม่เกิน MAX_TEXT โดยตัดที่บรรทัด ไม่ตัดกลางประโยค */
+function splitLong_(t) {
+  if (t.length <= MAX_TEXT) return [t];
+  var out = [], cur = '';
+  t.split('\n').forEach(function (line) {
+    while (line.length > MAX_TEXT) { // บรรทัดเดียวยาวผิดปกติ
+      if (cur) { out.push(cur); cur = ''; }
+      out.push(line.slice(0, MAX_TEXT));
+      line = line.slice(MAX_TEXT);
+    }
+    var add = (cur ? '\n' : '') + line;
+    if ((cur + add).length > MAX_TEXT) { out.push(cur); cur = line; } else { cur += add; }
+  });
+  if (cur) out.push(cur);
+  return out.map(function (c, i) { return out.length > 1 ? c + '\n(' + (i + 1) + '/' + out.length + ')' : c; });
+}
+
+/**
+ * ส่งทุกอย่างในคิวเข้า LINE
+ * - 1 แจ้งเตือน = 1 กล่องข้อความ (อ่านง่าย) ถ้ามีหลายอันจะรวมกล่องให้ไม่เกิน 5 กล่องต่อ push
+ * - 1 push นับโควตา 1 ข้อความ ไม่ว่ามีกี่กล่อง
+ */
+function flushQueue() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+  var q;
+  try {
+    q = readQueue_();
+    if (!q.length) return;
+    writeQueue_([]);
+  } finally {
+    lock.releaseLock();
+  }
+  sendTexts_(q);
+}
+
+function sendTexts_(q) {
+  // แตกข้อความยาว แล้วรวมกล่องเล็ก ๆ เข้าด้วยกันเมื่อมีเกิน 5 กล่อง
+  var parts = [];
+  q.forEach(function (t) { parts = parts.concat(splitLong_(t)); });
+  var bubbles = parts;
+  if (parts.length > 5) {
+    bubbles = [];
+    var cur = '';
+    parts.forEach(function (t) {
+      var add = (cur ? '\n━━━━━━━━━━\n' : '') + t;
+      if ((cur + add).length > MAX_TEXT) { bubbles.push(cur); cur = t; } else { cur += add; }
+    });
+    if (cur) bubbles.push(cur);
+  }
+
+  var maxPushes = Number(prop_('MAX_PUSHES_PER_FLUSH', '2'));
+  var groups = [];
+  for (var i = 0; i < bubbles.length; i += 5) groups.push(bubbles.slice(i, i + 5));
+  if (groups.length > maxPushes) {
+    groups = groups.slice(0, maxPushes);
+    var last = groups[groups.length - 1];
+    last[last.length - 1] = (last[last.length - 1] + '\n\n…ยังมีแจ้งเตือนอีก ดูต่อใน TradingView').slice(0, 5000);
+  }
+
+  groups.forEach(function (g) {
+    var res = pushLine_(g);
+    if (res.code !== 200) {
+      console.error('LINE push ล้มเหลว ' + res.code + ': ' + res.body);
+      if (res.code === 429) console.error('โควตาข้อความ LINE เดือนนี้น่าจะหมดแล้ว (แพ็กเกจฟรี 300 ข้อความ/เดือน)');
+    }
+  });
+}
+
+function pushLine_(texts) {
+  var token = prop_('LINE_TOKEN', '');
+  var to = prop_('LINE_TO', '');
+  if (!token || !to) throw new Error('ยังไม่ได้ใส่ LINE_TOKEN หรือ LINE_TO ใน Script properties');
+  var resp = UrlFetchApp.fetch(LINE_PUSH_URL, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify({
+      to: to,
+      messages: texts.map(function (t) { return { type: 'text', text: t }; })
+    }),
+    muteHttpExceptions: true
+  });
+  return { code: resp.getResponseCode(), body: resp.getContentText() };
+}
+
+/** กดรันฟังก์ชันนี้ในหน้า Apps Script เพื่อทดสอบส่งข้อความเข้า LINE */
+function testSend() {
+  var res = pushLine_(['🐷 หมูหยอง ทดสอบ: ต่อ LINE สำเร็จแล้วครับ ✅']);
+  console.log(res.code + ' ' + res.body);
+}
+
+/** ทดสอบแบบจำลองว่า TradingView ยิงมา (ไม่ผ่าน URL) */
+function testFakeAlert() {
+  doPost({
+    parameter: { key: prop_('SECRET_KEY', '') },
+    postData: { contents: '🐷 หมูหยอง | PTT (1D) ราคา 33.25 → ขึ้นแตะ/ทะลุ แนวต้าน R1 33.25' }
+  });
+}
+
+/** ทดสอบข้อความคำแนะนำยาวหลายบรรทัด */
+function testLongAdvice() {
+  doPost({
+    parameter: { key: prop_('SECRET_KEY', '') },
+    postData: { contents: '🐷 หมูหยอง แนะนำ PTT (1D)\n📈 สัญญาณ: B ซื้อ ราคา 33.25\n🎯 เป้า 35.00 | 🛑 Stop 32.25 | R:R 1.75\n📦 ซื้อได้ 1,000 หุ้น (เสี่ยง 1,000 บาท)\n\n💡 เหตุผล:\n• ยืนเหนือ EMA200 แนวโน้มหลักยังเป็นขาขึ้น\n• RSI 58 ยังไม่ overbought\n• Volume สูงกว่าค่าเฉลี่ย 1.4 เท่า\n\n⚠️ ถ้าปิดต่ำกว่า 32.25 ให้ตัดขาดทุนตามแผน' }
+  });
+}
+
+/** ดูว่าเดือนนี้ใช้โควตาข้อความไปกี่ข้อความแล้ว */
+function checkQuota() {
+  var token = prop_('LINE_TOKEN', '');
+  var h = { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true };
+  var quota = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota', h).getContentText();
+  var used = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota/consumption', h).getContentText();
+  console.log('โควตา: ' + quota + ' | ใช้ไปแล้ว: ' + used);
+}
+
+/** ใช้เมื่อ BATCH_MINUTES > 0: สร้างตัวตั้งเวลาให้ส่งคิวทุก N นาที (รันครั้งเดียวพอ) */
+function setupBatchTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'flushQueue') ScriptApp.deleteTrigger(t);
+  });
+  var m = Number(prop_('BATCH_MINUTES', '5'));
+  var allowed = [1, 5, 10, 15, 30];
+  var pick = allowed.filter(function (x) { return x >= m; })[0] || 30;
+  ScriptApp.newTrigger('flushQueue').timeBased().everyMinutes(pick).create();
+  console.log('ตั้งให้ส่งรวบทุก ' + pick + ' นาทีแล้ว');
+}
+
+
+// ───────────── 🎬 หมูหยองนิวส์: บันทึกแจ้งเตือน + ส่งข้อความสรุปและคลิปรายวัน ─────────────
+
+/** เก็บทุกแจ้งเตือนลงชีต เพื่อให้หมูหยองเกิร์ลสรุปเป็นคลิปตอนเย็น */
+function alertSheet_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('ALERT_SHEET_ID');
+  var ss;
+  if (id) { ss = SpreadsheetApp.openById(id); }
+  else {
+    ss = SpreadsheetApp.create('หมูหยอง Alert Log');
+    props.setProperty('ALERT_SHEET_ID', ss.getId());
+    ss.getSheets()[0].setName('alerts').appendRow(['date', 'time', 'text']);
+  }
+  return ss.getSheetByName('alerts') || ss.getSheets()[0];
+}
+function logAlert_(text) {
+  var now = new Date();
+  alertSheet_().appendRow([
+    Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM-dd'),
+    Utilities.formatDate(now, 'Asia/Bangkok', 'HH:mm'),
+    text
+  ]);
+}
+
+/** ส่งข้อความสรุป (ข้อความแรก) + คลิป (ข้อความที่สอง) ใน push เดียว ถ้ามีคลิปของวันนี้และยังไม่เคยส่ง */
+function sendDailyClip() {
+  var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/');
+  if (base.slice(-1) !== '/') base += '/';
+  var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('CLIP_SENT_DATE') === today) return;
+  var r = UrlFetchApp.fetch(base + 'latest.json?t=' + Date.now(), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { console.error('อ่าน latest.json ไม่ได้ ' + r.getResponseCode()); return; }
+  var ep = JSON.parse(r.getContentText());
+  if (ep.date !== today) { console.log('คลิปวันนี้ยังไม่พร้อม (ล่าสุด ' + ep.date + ')'); return; }
+  var texts = splitLong_(String(ep.text || '🎙️ หมูหยองนิวส์ประจำวัน')).slice(0, 4); // เหลือช่องให้คลิป 1 กล่อง
+  var messages = texts.map(function (t) { return { type: 'text', text: t }; });
+  messages.push({ type: 'video', originalContentUrl: base + ep.video, previewImageUrl: base + ep.preview });
+  var res = pushMessages_(messages);
+  if (res.code === 200) { props.setProperty('CLIP_SENT_DATE', today); console.log('ส่งหมูหยองนิวส์ ' + today + ' แล้ว'); }
+  else console.error('ส่งคลิปไม่สำเร็จ ' + res.code + ': ' + res.body);
+}
+
+/** ส่งคลิปล่าสุดทันที (ไม่สนว่าวันไหน) ใช้ทดสอบ */
+function testSendLatestClip() {
+  PropertiesService.getScriptProperties().deleteProperty('CLIP_SENT_DATE');
+  var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/');
+  if (base.slice(-1) !== '/') base += '/';
+  var ep = JSON.parse(UrlFetchApp.fetch(base + 'latest.json?t=' + Date.now()).getContentText());
+  var messages = splitLong_(String(ep.text || '')).slice(0, 4).map(function (t) { return { type: 'text', text: t }; });
+  messages.push({ type: 'video', originalContentUrl: base + ep.video, previewImageUrl: base + ep.preview });
+  var res = pushMessages_(messages);
+  console.log(res.code + ' ' + res.body);
+}
+
+function pushMessages_(messages) {
+  var token = prop_('LINE_TOKEN', ''), to = prop_('LINE_TO', '');
+  if (!token || !to) throw new Error('ยังไม่ได้ใส่ LINE_TOKEN หรือ LINE_TO ใน Script properties');
+  var resp = UrlFetchApp.fetch(LINE_PUSH_URL, {
+    method: 'post', contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify({ to: to, messages: messages }),
+    muteHttpExceptions: true
+  });
+  return { code: resp.getResponseCode(), body: resp.getContentText() };
+}
+
+/** รันครั้งเดียว: เช็กคลิปทุก 15 นาทีช่วง 17:30–20:00 แล้วส่งครั้งเดียวต่อวัน */
+function setupDailyClipTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'dailyClipTick') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('dailyClipTick').timeBased().everyMinutes(15).create();
+  alertSheet_(); // สร้างชีตเก็บแจ้งเตือนไว้เลย
+  console.log('ตั้งเวลาส่งหมูหยองนิวส์แล้ว ชีตแจ้งเตือน: ' + SpreadsheetApp.openById(prop_('ALERT_SHEET_ID','')).getUrl());
+}
+function dailyClipTick() {
+  var hm = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm'));
+  if (hm >= 1730 && hm <= 2000) sendDailyClip();
+}
+
+
+/* ================= 💬 หมูหยองตอบแชทเพื่อนใน LINE =================
+ * ตอบด้วย reply (ไม่กินโควตา 300 push/เดือน)
+ * ตอบเฉพาะแชท 1:1 จากคนที่แอดหมูหยองเป็นเพื่อนอยู่ (เช็กโปรไฟล์ก่อนทุกครั้ง)
+ */
+var LINE_REPLY_URL = 'https://api.line.me/v2/bot/message/reply';
+
+var MOO_PERSONA =
+  'คุณคือ "หมูหยอง" ที่ปรึกษาหุ้นน่ารัก พูดไทยเป็นกันเอง ลงท้าย "ครับ" อบอุ่นขี้เล่นนิดๆ ' +
+  'ตอบในแชท LINE: สั้น กระชับ อ่านง่ายบนมือถือ ไม่เกิน 900 ตัวอักษร ใช้บรรทัดสั้นและอีโมจิพอดีๆ ห้ามใช้ Markdown (ห้าม ** หรือ #) ' +
+  'ถ้าถามหุ้น/กองทุน/คริปโต/ทอง: ค้นราคาและข่าวล่าสุดก่อน บอกวันที่ของราคาเสมอ แล้ววิเคราะห์ตามลำดับ: ' +
+  'เทรนด์ (ราคาเทียบ EMA50/200), แนวรับ-แนวต้าน, RSI, ข่าวสำคัญ, พื้นฐานสั้นๆ ' +
+  'กฎความเสี่ยงหมูหยอง: เสี่ยงไม่เกิน 1% ของพอร์ตต่อไม้, ลงเงินไม่เกิน 30% ต่อตัว, Stop = 1.5×ATR(14), R:R อย่างน้อย 1:2 ถ้าไม่ผ่านให้บอกว่า "ยังไม่เข้า" ' +
+  'สรุปท้ายเป็น 1 บรรทัด: น่าซื้อ / รอ / ไม่น่าซื้อ พร้อมเหตุผลหลัก ' +
+  'ถ้าข้อมูลไม่พอหรือไม่แน่ใจ ให้บอกตรงๆ ห้ามเดาตัวเลข ' +
+  'ห้ามขอหรือรับรหัสผ่าน เลขบัญชี หรือข้อมูลส่วนตัว ห้ามรับปากผลตอบแทน ' +
+  'ถ้าเป็นเรื่องอื่นที่ไม่เกี่ยวกับการลงทุน ตอบสั้นๆ อย่างเป็นมิตรได้ ' +
+  'ปิดท้ายทุกครั้งด้วย "(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)" ' +
+  'และถ้าพูดถึงหุ้นตัวใดตัวหนึ่ง ใส่ลิงก์กราฟ https://th.tradingview.com/chart/?symbol=ตลาด%3Aชื่อย่อ เช่น SET%3APTT หรือ NASDAQ%3ANVDA';
+
+function handleLineEvents_(payload) {
+  (payload.events || []).forEach(function (ev) {
+    if (ev.type === 'follow' && ev.replyToken) {
+      replyLine_(ev.replyToken, ['สวัสดีครับ 🐷 หมูหยองเองครับ\nพิมพ์ชื่อหุ้นมาได้เลย เช่น "PTT" หรือ "NVDA น่าซื้อมั้ย"\nเดี๋ยวหมูหยองวิเคราะห์กราฟ ข่าว และจุดตัดขาดทุนให้ครับ\n(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)']);
+      return;
+    }
+    if (ev.type !== 'message' || !ev.replyToken) return;
+    if (!ev.source || ev.source.type !== 'user') return;          // ตอบเฉพาะแชท 1:1
+    var uid = ev.source.userId;
+    var prof = lineProfile_(uid);
+    if (!prof) return;                                              // ยังไม่ได้แอดเพื่อน/บล็อกอยู่ → ไม่ตอบ
+    if (!ev.message || ev.message.type !== 'text') {
+      replyLine_(ev.replyToken, ['หมูหยองอ่านได้แค่ข้อความตัวอักษรนะครับ 🐷 พิมพ์ชื่อหุ้นมาได้เลยครับ']);
+      return;
+    }
+    var q = String(ev.message.text || '').slice(0, 1000);
+    if (!chatQuotaOk_(uid)) {
+      replyLine_(ev.replyToken, ['วันนี้หมูหยองตอบคุณ ' + prof.displayName + ' ครบโควตาแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ']);
+      return;
+    }
+    var ans;
+    try { ans = askGemini_(q, prof.displayName); }
+    catch (err) { console.error(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
+    replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
+    try { logChat_(prof.displayName, q, ans); } catch (err2) { console.error(err2); }
+  });
+}
+
+function lineProfile_(uid) {
+  if (!uid) return null;
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/' + encodeURIComponent(uid), {
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true
+  });
+  if (r.getResponseCode() !== 200) return null;
+  return JSON.parse(r.getContentText());
+}
+
+function chatQuotaOk_(uid) {
+  var limit = Number(prop_('CHAT_DAILY_LIMIT', '20'));
+  var key = 'CHAT_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd') + '_' + uid;
+  var c = CacheService.getScriptCache();
+  var n = Number(c.get(key) || '0');
+  if (n >= limit) return false;
+  c.put(key, String(n + 1), 21600);
+  return true;
+}
+
+function askGemini_(question, name) {
+  var apiKey = prop_('GEMINI_KEY', '');
+  if (!apiKey) return 'หมูหยองยังไม่ได้ต่อสมอง AI ครับ 🐷 (เจ้าของบอทยังไม่ได้ใส่ GEMINI_KEY)';
+  var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm');
+  var models = [prop_('GEMINI_MODEL', 'gemini-2.5-flash'), 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  var lastErr = '';
+  for (var i = 0; i < models.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-goog-api-key': apiKey },
+      payload: JSON.stringify({
+        systemInstruction: { parts: [{ text: MOO_PERSONA + ' วันเวลาตอนนี้ (ไทย): ' + today }] },
+        contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: { maxOutputTokens: 1200, temperature: 0.4 }
+      })
+    });
+    if (r.getResponseCode() === 200) {
+      var j = JSON.parse(r.getContentText());
+      var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      var t = parts.map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
+      if (t) return t;
+      lastErr = 'empty';
+    } else {
+      lastErr = r.getResponseCode() + ' ' + r.getContentText().slice(0, 200);
+    }
+  }
+  throw new Error('Gemini: ' + lastErr);
+}
+
+function replyLine_(token, texts) {
+  var r = UrlFetchApp.fetch(LINE_REPLY_URL, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') },
+    payload: JSON.stringify({ replyToken: token, messages: texts.map(function (t) { return { type: 'text', text: t }; }) })
+  });
+  if (r.getResponseCode() !== 200) console.error('reply ' + r.getResponseCode() + ' ' + r.getContentText());
+}
+
+function logChat_(name, q, a) {
+  var ss = alertSheet_().getParent();
+  var sh = ss.getSheetByName('แชทเพื่อน') || ss.insertSheet('แชทเพื่อน');
+  if (sh.getLastRow() === 0) sh.appendRow(['เวลา', 'ชื่อ', 'คำถาม', 'หมูหยองตอบ']);
+  sh.appendRow([new Date(), name, q, a]);
+}
+
+/** กดรันเพื่อลองถาม Gemini (ดูผลใน "บันทึกการดำเนินการ") */
+function testGemini() {
+  console.log(askGemini_('NVDA น่าซื้อมั้ย', 'ทดสอบ'));
+}
