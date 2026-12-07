@@ -463,7 +463,9 @@ function handleLineEvents_(payload) {
     if (!prof) return;
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
     if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO]); return; }
-    if (/^(ความรู้|ห้องเรียน|เรียน|สอน|คู่มือ|มือใหม่|เริ่มต้น)/i.test(q) || /ห้องเรียนหมูหยอง|ขอความรู้|ความรู้พื้นฐาน/.test(q)) {
+    var TEACH = /คืออะไร|คืออะไร|คือไร|คืออ|อธิบาย|หมายความ|แปลว่า|ต่างกัน|อ่านยังไง|ดูยังไง|ใช้ยังไง.+|ทำไม|ครูหมูหยอง|ขอตัวอย่าง|สอน.{3,}|เปรียบเทียบ|งง|ไม่เข้าใจ|เริ่มยังไง|หมายถึง/;
+    var teachMode = TEACH.test(q) && !/^(help|ใช้ยังไง)$/i.test(q) && q.length > 4;
+    if (!teachMode && (/^(ความรู้|ห้องเรียน|เรียน|สอน|คู่มือ|มือใหม่|เริ่มต้น)/i.test(q) || /ห้องเรียนหมูหยอง|ขอความรู้|ความรู้พื้นฐาน/.test(q))) {
       replyLine_(ev.replyToken, [LEARN_MSG]);                         // ส่งลิงก์ห้องเรียน ไม่ต้องใช้ AI (ฟรี)
       return;
     }
@@ -473,7 +475,7 @@ function handleLineEvents_(payload) {
     }
     var ans;
     var t0 = Date.now();
-    try { ans = /ละเอียด|เจาะลึก|ลึกๆ|ขอลึก|deep/i.test(q) ? askGemini_(q, prof.displayName) : askFast_(q, prof.displayName); console.log('ตอบใน ' + (Date.now() - t0) + ' ms'); }
+    try { ans = teachMode ? askTeacher_(q, prof.displayName) : /ละเอียด|เจาะลึก|ลึกๆ|ขอลึก|deep/i.test(q) ? askGemini_(q, prof.displayName) : askFast_(q, prof.displayName); console.log('ตอบใน ' + (Date.now() - t0) + ' ms'); }
     catch (err) { console.error(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
     if (viaVoice) ans = '🎤 ได้ยินว่า "' + q + '"\n\n' + ans;
     replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
@@ -642,6 +644,32 @@ function factsFor_(ysym) {
   var f = function (x) { return x >= 100 ? x.toFixed(1) : x.toFixed(2); };
   return o.ysym + ' (' + (o.cur || '') + ') ราคาปิด ' + f(last) + ' วันที่ ' + b[n - 1].d + ' เปลี่ยน ' + ((last / prev - 1) * 100).toFixed(2) + '% | EMA50 ' + f(e50) + (isNaN(e200) ? '' : ' EMA200 ' + f(e200)) +
     ' | RSI14 ' + rsi.toFixed(0) + ' | ATR14 ' + f(atr) + ' | สูง20วัน ' + f(hi) + ' ต่ำ20วัน ' + f(lo) + ' | Stop 1.5ATR ใต้ราคา ' + f(last - 1.5 * atr) + ' (เป้า R:R 1:2 ที่ ' + f(last + 3 * atr) + ')';
+}
+
+// ครูหมูหยอง: อธิบายความรู้ลงทุน/กราฟ ภาษาง่าย ละเอียด มีตัวอย่าง (ไม่ค้นเว็บ ไม่ดึงราคา)
+function askTeacher_(question, name) {
+  var apiKey = prop_('GEMINI_KEY', '');
+  if (!apiKey) return 'หมูหยองยังไม่ได้ต่อสมอง AI ครับ 🐷';
+  if (spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return 'เดือนนี้หมูหยองใช้งบสมอง AI ครบแล้วครับ 🐷💤';
+  var sys = 'คุณคือ "ครูหมูหยอง" ครูสอนการลงทุนใจดีสำหรับคนที่ไม่เคยรู้เรื่องหุ้นเลย พูดไทยง่ายๆ เหมือนเล่าให้เพื่อนฟัง ' +
+    'อธิบายทีละขั้น: 1) ตอบสั้นๆ ว่าคืออะไรใน 1 ประโยค 2) เปรียบเทียบกับของใกล้ตัว 3) ตัวอย่างตัวเลขง่ายๆ 4) ข้อควรระวัง 5) ถามปิดท้ายว่าอยากให้อธิบายส่วนไหนเพิ่ม ' +
+    'ห้ามใช้ศัพท์ยากโดยไม่แปล ห้ามให้ราคาหรือเดาข้อมูลหุ้นตัวจริง ถ้าเป็นเรื่องที่ตรงกับห้องเรียน แนะนำบทเรียนที่ ' + LEARN_URL + ' เป็นลิงก์เดียวเท่านั้น ' +
+    'ไม่เกิน 900 ตัวอักษร ไม่ใช้ markdown ลงท้ายค่ะ/ครับตามความเหมาะสมแบบสุภาพอบอุ่น ปิดท้ายสั้นๆว่าเพื่อการเรียนรู้ ไม่ใช่คำแนะนำลงทุน';
+  var models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+  for (var i = 0; i < models.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': apiKey },
+      payload: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] },
+        contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1500, temperature: 0.4 } }) });
+    if (r.getResponseCode() === 200) {
+      var j = JSON.parse(r.getContentText());
+      try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { console.error(e); }
+      var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
+      if (t) return t;
+    }
+  }
+  return 'ขอโทษค่ะ ครูหมูหยองคิดไม่ออกชั่วคราว ลองถามใหม่อีกครั้งนะคะ 🐷';
 }
 
 function askFast_(question, name) {
