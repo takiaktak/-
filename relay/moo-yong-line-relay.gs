@@ -466,7 +466,8 @@ function handleLineEvents_(payload) {
       return;
     }
     var ans;
-    try { ans = askGemini_(q, prof.displayName); }
+    var t0 = Date.now();
+    try { ans = /ละเอียด|เจาะลึก|ลึกๆ|ขอลึก|deep/i.test(q) ? askGemini_(q, prof.displayName) : askFast_(q, prof.displayName); console.log('ตอบใน ' + (Date.now() - t0) + ' ms'); }
     catch (err) { console.error(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
     if (viaVoice) ans = '🎤 ได้ยินว่า "' + q + '"\n\n' + ans;
     replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
@@ -600,6 +601,74 @@ function addSpend_(model, usage, searched) {
 function checkGeminiSpend() {
   var o = spend_();
   console.log('เดือน ' + o.m + ': ประมาณ ' + o.thb + ' บาท จากงบ ' + prop_('GEMINI_BUDGET_THB', '300') + ' บาท (' + o.calls + ' คำตอบ, ค้นเว็บ ' + o.searches + ' ครั้ง)');
+}
+
+// ⚡ โหมดตอบเร็ว (ค่าเริ่มต้น): ราคา/อินดิเคเตอร์คำนวณเองจากข้อมูล Yahoo (ไม่ค้นเว็บ) + โมเดลเล็ก เป้า ~3 วินาที
+// อยากได้ละเอียด+ข่าว ให้พิมพ์คำว่า "ละเอียด" หรือ "เจาะลึก" ต่อท้าย
+function resolveSym_(q) {
+  var toks = (q.match(/[A-Za-z][A-Za-z0-9.\-]{0,9}/g) || []).filter(function (t) { return !/^(the|is|buy|sell|ok|rsi|ema|macd|atr|fibo|stop|vs|and|or)$/i.test(t); });
+  if (!toks.length) return '';
+  var T = toks[0].toUpperCase(), c = CacheService.getScriptCache(), hit = c.get('SYM_' + T);
+  if (hit !== null) return hit;
+  var out = '';
+  try {
+    var r = UrlFetchApp.fetch('https://query1.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(T) + '&quotesCount=6&newsCount=0', { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (r.getResponseCode() === 200) {
+      var qs = (JSON.parse(r.getContentText()).quotes || []).filter(function (x) { return /EQUITY|ETF|CRYPTOCURRENCY|INDEX|FUTURE|CURRENCY/.test(x.quoteType || ''); });
+      var pick = qs.filter(function (x) { return x.symbol === T; })[0] || qs.filter(function (x) { return x.symbol === T + '.BK'; })[0] || qs[0];
+      if (pick) out = pick.symbol;
+    }
+  } catch (e) { console.error(e); }
+  c.put('SYM_' + T, out, 21600);
+  return out;
+}
+
+function ema_(a, n) { var k = 2 / (n + 1), e = a[0], o = [e]; for (var i = 1; i < a.length; i++) { e = a[i] * k + e * (1 - k); o.push(e); } return o; }
+function factsFor_(ysym) {
+  var o = ohlc_(ysym, 'D');
+  if (!o || o.error || !o.bars || o.bars.length < 60) return '';
+  var b = o.bars, n = b.length, cl = b.map(function (x) { return x.c; });
+  var e50 = ema_(cl, 50)[n - 1], e200 = n >= 200 ? ema_(cl, 200)[n - 1] : NaN, last = cl[n - 1], prev = cl[n - 2];
+  var g = 0, l = 0; for (var i = n - 14; i < n; i++) { var d = cl[i] - cl[i - 1]; if (d > 0) g += d; else l -= d; }
+  var rsi = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  var atr = 0; for (var j = n - 14; j < n; j++) atr += Math.max(b[j].h - b[j].l, Math.abs(b[j].h - cl[j - 1]), Math.abs(b[j].l - cl[j - 1])); atr /= 14;
+  var hi = -1e18, lo = 1e18; for (var k = n - 20; k < n; k++) { hi = Math.max(hi, b[k].h); lo = Math.min(lo, b[k].l); }
+  var f = function (x) { return x >= 100 ? x.toFixed(1) : x.toFixed(2); };
+  return o.ysym + ' (' + (o.cur || '') + ') ราคาปิด ' + f(last) + ' วันที่ ' + b[n - 1].d + ' เปลี่ยน ' + ((last / prev - 1) * 100).toFixed(2) + '% | EMA50 ' + f(e50) + (isNaN(e200) ? '' : ' EMA200 ' + f(e200)) +
+    ' | RSI14 ' + rsi.toFixed(0) + ' | ATR14 ' + f(atr) + ' | สูง20วัน ' + f(hi) + ' ต่ำ20วัน ' + f(lo) + ' | Stop 1.5ATR ใต้ราคา ' + f(last - 1.5 * atr) + ' (เป้า R:R 1:2 ที่ ' + f(last + 3 * atr) + ')';
+}
+
+function askFast_(question, name) {
+  var apiKey = prop_('GEMINI_KEY', '');
+  if (!apiKey) return 'หมูหยองยังไม่ได้ต่อสมอง AI ครับ 🐷';
+  if (spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return 'เดือนนี้หมูหยองใช้งบสมอง AI ครบแล้วครับ 🐷💤 เดือนหน้าทักมาใหม่ได้เลยครับ';
+  var facts = '';
+  try { var ys = resolveSym_(question); if (ys) facts = factsFor_(ys); } catch (e) { console.error(e); }
+  var sys = MOO_PERSONA + ' โหมดตอบเร็ว: ไม่ต้องค้นเว็บ ตอบสั้นไม่เกิน 500 ตัวอักษร ' +
+    (facts ? 'ข้อมูลจริงล่าสุดจากระบบ (ใช้ตัวเลขนี้เท่านั้น ห้ามเดาตัวเลขอื่น): ' + facts + ' ตอบ: เทรนด์ (เทียบ EMA), RSI, จุดตัดขาดทุน/เป้า, สรุป 1 บรรทัด น่าซื้อ/รอ/ไม่น่าซื้อ และบอกวันที่ของราคา ถ้าอยากรู้ข่าวหรือพื้นฐานให้บอกว่าพิมพ์ "ละเอียด" ต่อท้ายชื่อหุ้น. ลิงก์กราฟใช้สัญลักษณ์ ' + (facts.split(' ')[0]) + ' แปลงเป็นรูปแบบ ตลาด:ชื่อย่อ'
+          : 'ไม่มีข้อมูลราคาของคำถามนี้ ห้ามเดาตัวเลขราคา ถ้าถามเรื่องหุ้นให้ขอชื่อย่อหุ้นที่ชัดเจน หรือแนะนำให้พิมพ์ "ละเอียด" ต่อท้าย');
+  var models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+  for (var i = 0; i < models.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': apiKey },
+      payload: JSON.stringify({ systemInstruction: { parts: [{ text: sys + ' วันเวลาตอนนี้ (ไทย): ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm') }] },
+        contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1200, temperature: 0.3 } }) });
+    if (r.getResponseCode() === 200) {
+      var j = JSON.parse(r.getContentText());
+      try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { console.error(e); }
+      var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
+      if (t) return t;
+    } else console.error('fast ' + models[i] + ' ' + r.getResponseCode());
+  }
+  return askGemini_(question, name);   // สำรอง: โหมดเต็ม
+}
+
+function testFast() {
+  ['NVDA น่าซื้อมั้ย', 'PTT เป็นยังไง', 'ทองคำน่าสนใจไหม'].forEach(function (q) {
+    var t0 = Date.now(), a = askFast_(q, 'ทดสอบ');
+    console.log(q + ' → ' + (Date.now() - t0) + ' ms\n' + a.slice(0, 300));
+  });
 }
 
 function askGemini_(question, name) {
