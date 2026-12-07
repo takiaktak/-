@@ -62,6 +62,20 @@ function doPost(e) {
 function doGet(e) {
   var q = (e && e.parameter) || {};
   if (q.ohlc) return ContentService.createTextOutput(JSON.stringify(ohlc_(q.ohlc, q.tf))).setMimeType(ContentService.MimeType.JSON);
+  if (q.pet) {   // ตุ๊กตาหมูหยองบนเว็บ: ถามตอบ จำกัดทั้งระบบ PET_DAILY_LIMIT ครั้ง/วัน
+    var out = { a: '' };
+    var question = String(q.pet).slice(0, 300);
+    var c = CacheService.getScriptCache(), pk = 'PET_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd');
+    var n = Number(c.get(pk) || '0');
+    if (n >= Number(prop_('PET_DAILY_LIMIT', '40'))) out.a = 'วันนี้ตุ๊กตาหมูหยองตอบครบโควตาแล้วค่ะ 🐷💤 พรุ่งนี้ถามใหม่ได้เลยนะคะ';
+    else {
+      c.put(pk, String(n + 1), 21600);
+      var teach = /คืออะไร|คืออ|อธิบาย|หมายความ|แปลว่า|ต่างกัน|อ่านยังไง|ดูยังไง|ทำไม|ขอตัวอย่าง|สอน|งง|ไม่เข้าใจ|หมายถึง/.test(question);
+      try { out.a = (teach ? askTeacher_(question, 'พี่') : askFast_(question, 'พี่')).replace(/https?:\/\/\S+/g, '').trim(); }
+      catch (err) { console.error(err); out.a = 'ขอโทษค่ะ หมูหยองคิดไม่ออกชั่วคราว ลองถามใหม่นะคะ'; }
+    }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
   return ContentService.createTextOutput('🐷 หมูหยอง LINE relay พร้อมทำงาน');
 }
 
