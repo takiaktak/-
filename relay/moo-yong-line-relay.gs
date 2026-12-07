@@ -12,7 +12,8 @@
  *   MAX_PUSHES_PER_FLUSH = (ไม่บังคับ) ส่งได้กี่ push ต่อรอบ ค่าเริ่มต้น 2 (1 push = 5 กล่อง = นับโควตา 1)
  *   CLIP_URL      = (ไม่บังคับ) ที่อยู่คลิปหมูหยองนิวส์ ค่าเริ่มต้น https://takiaktak.github.io/-/
  *   GEMINI_KEY    = (สำหรับตอบแชทเพื่อน) API key ฟรีจาก aistudio.google.com
- *   GEMINI_MODEL  = (ไม่บังคับ) ค่าเริ่มต้น gemini-3.8-flash
+ *   GEMINI_MODEL  = (ไม่บังคับ) รุ่นฉลาดสุดที่ใช้ก่อน ค่าเริ่มต้น gemini-3.1-pro-preview
+ *   GEMINI_BUDGET_THB = (ไม่บังคับ) งบต่อเดือน (บาท) ค่าเริ่มต้น 300 หยุดตอบเมื่อถึง 90%
  *   CHAT_DAILY_LIMIT = (ไม่บังคับ) ตอบได้กี่ครั้ง/คน/วัน ค่าเริ่มต้น 20
  *   ALERT_SHEET_ID = ไม่ต้องใส่เอง ระบบสร้างชีต "หมูหยอง Alert Log" ให้อัตโนมัติตอนแจ้งเตือนแรก
  *
@@ -385,20 +386,68 @@ function chatQuotaOk_(uid) {
   return true;
 }
 
+// 💸 คุมงบ Gemini: ราคาโดยประมาณ (USD ต่อ 1 ล้าน token) ปรับได้ถ้า Google เปลี่ยนราคา
+var GEMINI_PRICE = {
+  'gemini-3.1-pro-preview': [2.0, 12.0],
+  'gemini-3.8-flash': [1.5, 9.0],
+  'gemini-3.6-flash': [1.5, 9.0],
+  'gemini-3.5-flash': [1.5, 9.0],
+  'gemini-3.5-flash-lite': [0.5, 3.0]
+};
+var THB_PER_USD = 37;            // เผื่อไว้สูงกว่าจริงนิดหน่อย
+var SEARCH_FREE_PER_MONTH = 5000;
+var SEARCH_USD_PER_QUERY = 0.014;
+
+function monthKey_() { return Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMM'); }
+function spend_() {
+  var p = PropertiesService.getScriptProperties();
+  var o = JSON.parse(p.getProperty('GEMINI_SPEND') || '{}');
+  if (o.m !== monthKey_()) o = { m: monthKey_(), thb: 0, calls: 0, searches: 0 };
+  return o;
+}
+function addSpend_(model, usage, searched) {
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var o = spend_();
+    var pr = GEMINI_PRICE[model] || [2.0, 12.0];
+    var inTok = usage.promptTokenCount || 0;
+    var outTok = (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0);
+    var usd = inTok / 1e6 * pr[0] + outTok / 1e6 * pr[1];
+    if (searched) { o.searches++; if (o.searches > SEARCH_FREE_PER_MONTH) usd += SEARCH_USD_PER_QUERY; }
+    o.thb = Math.round((o.thb + usd * THB_PER_USD) * 100) / 100;
+    o.calls++;
+    PropertiesService.getScriptProperties().setProperty('GEMINI_SPEND', JSON.stringify(o));
+  } finally { lock.releaseLock(); }
+}
+
+/** ดูว่าเดือนนี้ใช้ Gemini ไปประมาณกี่บาท */
+function checkGeminiSpend() {
+  var o = spend_();
+  console.log('เดือน ' + o.m + ': ประมาณ ' + o.thb + ' บาท จากงบ ' + prop_('GEMINI_BUDGET_THB', '300') + ' บาท (' + o.calls + ' คำตอบ, ค้นเว็บ ' + o.searches + ' ครั้ง)');
+}
+
 function askGemini_(question, name) {
   var apiKey = prop_('GEMINI_KEY', '');
   if (!apiKey) return 'หมูหยองยังไม่ได้ต่อสมอง AI ครับ 🐷 (เจ้าของบอทยังไม่ได้ใส่ GEMINI_KEY)';
+  var budget = Number(prop_('GEMINI_BUDGET_THB', '300'));
+  var spent = spend_().thb;
+  // เหลือเผื่อ 10% กันค่าประมาณคลาดเคลื่อน
+  if (spent >= budget * 0.9) return 'เดือนนี้หมูหยองใช้งบสมอง AI ครบแล้วครับ 🐷💤 เดือนหน้าทักมาใหม่ได้เลยครับ';
   var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm');
-  var models = [prop_('GEMINI_MODEL', 'gemini-3.8-flash'), 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  // ใช้รุ่นฉลาดสุด (Pro) จนใช้งบถึงครึ่งหนึ่ง แล้วค่อยเปลี่ยนเป็นรุ่น Flash ที่ถูกกว่า
+  var smart = prop_('GEMINI_MODEL', 'gemini-3.1-pro-preview');
+  var models = spent < budget * 0.5
+      ? [smart, 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']
+      : ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
   var errs = [];
-  // รอบแรกให้ค้นเว็บ (ราคาล่าสุด) ถ้าโควตาค้นเว็บหมด รอบสองตอบโดยไม่ค้นเว็บ
+  // รอบแรกค้นเว็บ (ราคาล่าสุด) ถ้าค้นไม่ได้ รอบสองตอบโดยไม่ค้นเว็บ
   for (var pass = 0; pass < 2; pass++) {
     for (var i = 0; i < models.length; i++) {
       var body = {
         systemInstruction: { parts: [{ text: MOO_PERSONA + ' วันเวลาตอนนี้ (ไทย): ' + today +
           (pass === 1 ? ' ตอนนี้ค้นเว็บไม่ได้ ให้บอกผู้ถามว่าเป็นข้อมูลจากความรู้เดิม อาจไม่ใช่ราคาล่าสุด และแนะนำให้เช็กราคาในกราฟ' : '') }] },
         contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }],
-        generationConfig: { maxOutputTokens: 1500, temperature: 0.4 }
+        generationConfig: { maxOutputTokens: 4000, temperature: 0.4 }
       };
       if (pass === 0) body.tools = [{ google_search: {} }];
       var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
@@ -407,9 +456,10 @@ function askGemini_(question, name) {
       });
       if (r.getResponseCode() === 200) {
         var j = JSON.parse(r.getContentText());
+        try { addSpend_(models[i], j.usageMetadata || {}, pass === 0); } catch (e) { console.error(e); }
         var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
-        var t = parts.map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
-        if (t) return t;
+        var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
+        if (t) { console.log('ตอบด้วย ' + models[i] + (pass === 0 ? ' + ค้นเว็บ' : '')); return t; }
         errs.push(models[i] + ' empty');
       } else {
         errs.push('p' + pass + ' ' + models[i] + ' ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 160));
