@@ -11,17 +11,23 @@ def font(name,size):
         if os.path.exists(p): return ImageFont.truetype(p,size,layout_engine=ImageFont.Layout.RAQM)
     raise SystemExit('Thai font missing: '+name)
 ft=font('Loma-Bold',58); fb=font('Loma',36); fs=font('Loma',26)
+PRESENTER=None
+_pp=os.environ.get('PRESENTER_IMG','')
+if _pp and os.path.exists(_pp): PRESENTER=Image.open(_pp).convert('RGBA')
 exec(open(os.path.join(os.path.dirname(__file__),'anchor_src.py'),encoding='utf-8').read())
 def strip(s): return ''.join(ch for ch in s if ord(ch)<0x2000 or 0x2010<=ord(ch)<=0x2030)
 SHOW='หมูหยองนิวส์'
 def slide(seg,i,n,mouth):
     im=Image.new('RGB',(W,H),'#10192b'); d=ImageDraw.Draw(im)
     d.rectangle([0,0,W,120],fill='#1d2c4a'); d.text((60,28),strip(seg['title']),font=ft,fill='#ffd166')
-    for j,l in enumerate(seg['lines'][:4]): d.text((60,180+j*95),'• '+strip(l),font=fb,fill='#f1f1f1')
-    anchor(d,1080,430)
-    if mouth:
+    for j,l in enumerate(seg['lines'][:4]): d.text((50,180+j*95),'• '+strip(l),font=fb,fill='#f1f1f1')
+    if PRESENTER is not None:
+        im.paste(PRESENTER,(840,95),PRESENTER); d.rounded_rectangle([840,95,1240,595],36,outline='#ffd166',width=4)
+    else:
+        anchor(d,1080,430)
+    if mouth and PRESENTER is None:
         x,y=1080,370; d.ellipse([x-14,y+38,x+14,y+64],fill='#b8405e'); d.ellipse([x-8,y+52,x+8,y+62],fill='#ff8fab')
-    d.rectangle([0,600,W,660],fill='#c2185b'); d.text((30,612),SHOW+'  •  '+strip(seg['title']),font=fs,fill='#fff')
+    d.rectangle([0,600,W,660],fill=('#1f6feb' if PRESENTER is not None else '#c2185b')); d.text((30,612),SHOW+'  •  '+strip(seg['title']),font=fs,fill='#fff')
     d.text((60,670),f'หมูหยอง ชนะหุ้น  |  {i+1}/{n}  |  ไม่ใช่คำแนะนำการลงทุน ผู้ลงทุนตัดสินใจเอง',font=fs,fill='#8899bb')
     return im
 async def _edge(text,out):
