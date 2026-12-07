@@ -35,10 +35,11 @@
 <div class="wrap" id="out" style="display:none">
   <div class="legend"><span style="color:#ff9800">━ EMA50</span><span style="color:#ab47bc">━ EMA200</span><span class="dn">━ แนวต้าน</span><span class="up">━ แนวรับ</span><span style="color:#26c6da">┄ Fibo</span><span>▲B ซื้อ ▼S ขาย</span></div>
   <div class="act" id="act"></div>
-  <a class="btn" id="tvtop" target="_blank" rel="noopener">📈 เปิดกราฟจริงใน TradingView</a>
+  <a class="btn" id="tvtop" target="_blank" rel="noopener">📈 TradingView + อินดิเคเตอร์หมูหยอง</a>
+  <div class="legend" style="margin:4px 0 0">ปุ่มนี้เปิดเลย์เอาท์หมูหยองของเจ้าของ ต้องล็อกอิน TradingView ของเจ้าของจึงเห็นอินดิเคเตอร์ • เพื่อน ๆ ใช้ปุ่มล่างสุด (กราฟทั่วไป) และดูเส้นหมูหยองจากกราฟด้านบนนี้ได้เลย</div>
   <table id="tbl"></table>
   <div class="full" id="full"></div>
-  <a class="btn" id="tvlink" target="_blank" rel="noopener">📈 เปิดกราฟจริงใน TradingView</a>
+  <a class="btn" id="tvlink" target="_blank" rel="noopener">📈 เปิดกราฟทั่วไปใน TradingView (ไม่มีอินดิเคเตอร์)</a>
   <p class="legend">ข้อมูลราคาจาก Yahoo Finance (อาจช้า 15–20 นาที) • คำนวณตามสูตรหมูหยอง Auto Chart v1.5 • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
 </div>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
@@ -63,7 +64,9 @@ document.getElementById('f').onsubmit = function (e) {
 };
 document.getElementById('sym').textContent = SYM + ' • ' + TF_NAME[TF];
 document.title = SYM + ' • หมูหยอง สนอง Need 🐷';
-document.getElementById('tvlink').href = document.getElementById('tvtop').href = 'https://th.tradingview.com/chart/?symbol=' + encodeURIComponent(SYM.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT')) + '&interval=' + TF;
+var TVSYM = encodeURIComponent(SYM.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT'));
+document.getElementById('tvtop').href = 'https://th.tradingview.com/chart/eRJVKN4W/?symbol=' + TVSYM + '&interval=' + TF;   // เลย์เอาท์หมูหยองของเจ้าของ (มีอินดิเคเตอร์)
+document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/?symbol=' + TVSYM + '&interval=' + TF;            // กราฟทั่วไป (ใครก็เปิดได้)
 
 // ---------- คณิตอินดิเคเตอร์ (เหมือน Pine ta.*) ----------
 function sma(a, n) { var o = [], s = 0; for (var i = 0; i < a.length; i++) { s += a[i]; if (i >= n) s -= a[i - n]; o.push(i >= n - 1 ? s / n : NaN); } return o; }
