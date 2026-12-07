@@ -1,30 +1,142 @@
-const { app, BrowserWindow, Menu, Tray, nativeImage, screen } = require('electron');
-const URL = 'https://takiaktak.github.io/-/pet.html?desktop=1';
+// หมูหยอง ตุ๊กตา 3 มิติ เดินเล่นบนหน้าจอ Mac
+// - หน้าต่างโปร่งใส ลอยเหนือทุกหน้าต่าง คลิกทะลุส่วนที่ไม่ใช่ตัวหมูได้
+// - เดินไปมาเองตามขอบล่างจอ (หรือตามที่ลากไปวาง) คลิกตัวหมูเพื่อเปิดแชทถามตอบ
+// - ถามตอบผ่าน Google Apps Script เดิม (?pet=) ไม่มีรหัสลับในแอป
+const { app, BrowserWindow, Menu, Tray, nativeImage, screen, ipcMain, globalShortcut, net, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const RELAY = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
+const PET = { w: 200, h: 210 };
+const CHAT = { w: 380, h: 600 };
+const STYLES = { pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
+
 let win, tray;
+let mode = 'pet';            // pet | chat
+let pos = null;              // {x,y} มุมซ้ายบนของหน้าต่างโหมดหมู
+let vx = 0, idleUntil = 0, walkUntil = 0, dragging = false;
+
+// ---------- ตั้งค่าที่จำไว้ ----------
+const cfgFile = () => path.join(app.getPath('userData'), 'settings.json');
+let cfg = { walk: true, style: 'pink', sound: true };
+function loadCfg() { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch (e) {} }
+function saveCfg() { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) {} }
+
+function area() { return screen.getDisplayNearestPoint(pos ? { x: pos.x + PET.w / 2, y: pos.y + PET.h / 2 } : screen.getCursorScreenPoint()).workArea; }
+function clampPos() {
+  const a = area();
+  pos.x = Math.round(Math.min(Math.max(pos.x, a.x - 30), a.x + a.width - PET.w + 30));
+  pos.y = Math.round(Math.min(Math.max(pos.y, a.y), a.y + a.height - PET.h));
+}
+function send(ch, v) { if (win && !win.isDestroyed()) win.webContents.send(ch, v); }
+
 function create() {
-  const { workArea } = screen.getPrimaryDisplay();
+  if (!pos) { const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; }
+  if (cfg.pos) { pos = { ...cfg.pos }; clampPos(); }
   win = new BrowserWindow({
-    width: 340, height: 470, x: workArea.x + workArea.width - 360, y: workArea.y + workArea.height - 490,
-    frame: false, transparent: true, hasShadow: false, resizable: true, alwaysOnTop: true,
-    backgroundColor: '#00000000', title: 'หมูหยอง',
-    webPreferences: { backgroundThrottling: false }
+    width: PET.w, height: PET.h, x: pos.x, y: pos.y,
+    frame: false, transparent: true, hasShadow: false, resizable: false, alwaysOnTop: true,
+    skipTaskbar: true, fullscreenable: false, show: false, backgroundColor: '#00000000', title: 'หมูหยอง',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, contextIsolation: true }
   });
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  win.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'microphone', 'audioCapture'].includes(perm)));
-  win.loadURL(URL);
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.once('ready-to-show', () => { win.showInactive(); send('init', { style: cfg.style, sound: cfg.sound, styles: STYLES }); });
   win.on('closed', () => { win = null; });
 }
-app.whenReady().then(() => {
-  create();
-  const icon = nativeImage.createFromDataURL('data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="17" r="12" fill="#ffa6c1"/><circle cx="16" cy="20" r="5" fill="#ff7fa3"/></svg>').toString('base64')).resize({ width: 18, height: 18 });
+
+// ---------- เดินเล่น ----------
+function tick() {
+  if (!win || mode !== 'pet' || dragging || !win.isVisible()) return;
+  const now = Date.now();
+  if (!cfg.walk) { if (vx) { vx = 0; send('walk', 0); } return; }
+  if (vx === 0 && now > idleUntil) {            // เริ่มเดิน
+    vx = (Math.random() < .5 ? -1 : 1) * (1.2 + Math.random() * .8);
+    walkUntil = now + 3000 + Math.random() * 7000; send('walk', vx);
+  } else if (vx !== 0 && now > walkUntil) {     // หยุดพัก
+    vx = 0; idleUntil = now + 4000 + Math.random() * 9000; send('walk', 0);
+  }
+  if (vx !== 0) {
+    const a = area(); pos.x += vx;
+    if (pos.x < a.x - 30 || pos.x > a.x + a.width - PET.w + 30) { vx = -vx; send('walk', vx); clampPos(); }
+    win.setPosition(Math.round(pos.x), Math.round(pos.y));
+  }
+}
+
+function setMode(m) {
+  if (!win) return;
+  mode = m;
+  const a = area();
+  if (m === 'chat') {
+    vx = 0; send('walk', 0);
+    // ให้ตัวหมูอยู่ตำแหน่งเดิม หน้าต่างแชทขยายขึ้นด้านบน
+    let x = Math.round(pos.x + PET.w / 2 - CHAT.w / 2), y = Math.round(pos.y + PET.h - CHAT.h);
+    x = Math.min(Math.max(x, a.x), a.x + a.width - CHAT.w); y = Math.min(Math.max(y, a.y), a.y + a.height - CHAT.h);
+    win.setIgnoreMouseEvents(false);
+    win.setBounds({ x, y, width: CHAT.w, height: CHAT.h });
+    win.setAlwaysOnTop(true, 'floating');
+    app.focus({ steal: true }); win.focus();
+  } else {
+    idleUntil = Date.now() + 3000;
+    win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: PET.w, height: PET.h });
+    win.setIgnoreMouseEvents(true, { forward: true });
+  }
+  send('mode', m);
+  buildTray();
+}
+function openChat() { if (!win) create(); win.show(); if (mode !== 'chat') setMode('chat'); else win.focus(); }
+
+// ---------- คุยกับหน้าเว็บในแอป ----------
+ipcMain.on('hover', (_e, over) => { if (win && mode === 'pet' && !dragging) win.setIgnoreMouseEvents(!over, { forward: true }); });
+ipcMain.on('drag-start', () => { dragging = true; vx = 0; send('walk', 0); });
+ipcMain.on('drag-move', (_e, d) => { if (!win || mode !== 'pet') return; pos.x += d.dx; pos.y += d.dy; win.setPosition(Math.round(pos.x), Math.round(pos.y)); });
+ipcMain.on('drag-end', () => { dragging = false; clampPos(); if (win) win.setPosition(pos.x, pos.y); cfg.pos = { ...pos }; saveCfg(); idleUntil = Date.now() + 5000; });
+ipcMain.on('open-chat', openChat);
+ipcMain.on('close-chat', () => setMode('pet'));
+ipcMain.on('set-style', (_e, k) => { if (STYLES[k]) { cfg.style = k; saveCfg(); buildTray(); } });
+ipcMain.on('set-sound', (_e, s) => { cfg.sound = !!s; saveCfg(); });
+ipcMain.handle('ask', async (_e, text) => {
   try {
-    tray = new Tray(icon); tray.setToolTip('หมูหยอง');
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'แสดง/ซ่อนหมูหยอง', click: () => { if (!win) create(); else win.isVisible() ? win.hide() : win.show(); } },
-      { label: 'โหลดใหม่', click: () => win && win.loadURL(URL) },
-      { label: 'ออก', click: () => app.quit() }]));
-    tray.on('click', () => { if (!win) create(); else win.isVisible() ? win.hide() : win.show(); });
-  } catch (e) {}
+    const r = await net.fetch(RELAY + '?pet=' + encodeURIComponent(String(text).slice(0, 500)));
+    const j = await r.json();
+    return j.a || '';
+  } catch (e) { return null; }
 });
+
+// ---------- ไอคอนบนแถบเมนูด้านบนจอ ----------
+function trayIcon() {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'app', 'trayTemplate.png'));
+  if (!img.isEmpty()) { img.setTemplateImage(true); return img; }
+  return nativeImage.createEmpty();
+}
+function buildTray() {
+  if (!tray) return;
+  const login = app.getLoginItemSettings().openAtLogin;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'คุยกับหมูหยอง  (⌘⇧Y)', click: openChat },
+    { label: 'ให้หมูหยองเดินเล่น', type: 'checkbox', checked: cfg.walk, click: i => { cfg.walk = i.checked; saveCfg(); } },
+    { label: 'ชุดของหมูหยอง', submenu: Object.entries(STYLES).map(([k, n]) => ({ label: n, type: 'radio', checked: cfg.style === k, click: () => { cfg.style = k; saveCfg(); send('style', k); } })) },
+    { label: win && win.isVisible() ? 'ซ่อนหมูหยอง' : 'แสดงหมูหยอง', click: () => { if (!win) create(); else if (win.isVisible()) win.hide(); else win.showInactive(); buildTray(); } },
+    { label: 'เรียกหมูหยองกลับมาที่มุมจอ', click: () => { const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; cfg.pos = { ...pos }; saveCfg(); setMode('pet'); if (win) win.showInactive(); } },
+    { type: 'separator' },
+    { label: 'เปิดหมูหยองทุกครั้งที่เปิดเครื่อง', type: 'checkbox', checked: login, click: i => { app.setLoginItemSettings({ openAtLogin: i.checked }); } },
+    { label: 'ออกจากหมูหยอง', click: () => app.quit() }
+  ]));
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', openChat);
+app.whenReady().then(() => {
+  loadCfg();
+  if (process.platform === 'darwin' && app.dock) app.dock.hide();
+  create();
+  try { const ti = trayIcon(); tray = new Tray(ti); if (ti.isEmpty()) tray.setTitle('🐷'); tray.setToolTip('หมูหยอง'); buildTray(); } catch (e) {}
+  try { globalShortcut.register('CommandOrControl+Shift+Y', () => { if (mode === 'chat' && win && win.isFocused()) setMode('pet'); else openChat(); }); } catch (e) {}
+  setInterval(tick, 33);
+  screen.on('display-removed', () => { pos = null; const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; setMode(mode); });
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
