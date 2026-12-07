@@ -421,23 +421,41 @@ function handleLineEvents_(payload) {
       return;
     }
     if (ev.type === 'join' && ev.replyToken) {
-      replyLine_(ev.replyToken, ['สวัสดีทุกคนครับ 🐷 หมูหยอง สนอง Need มาแล้วครับ\nในกลุ่มนี้ถ้าอยากให้หมูหยองตอบ ให้แท็ก @หมูหยอง สนอง Need แล้วพิมพ์ชื่อหุ้นนะครับ เช่น "@หมูหยอง สนอง Need PTT น่าซื้อมั้ย"\nไม่แท็ก หมูหยองจะเงียบ ไม่กวนครับ\n📚 ความรู้พื้นฐาน: ' + LEARN_URL + '\n(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)']);
+      replyLine_(ev.replyToken, ['สวัสดีทุกคนครับ 🐷 หมูหยอง สนอง Need มาแล้วครับ\nในกลุ่มนี้ถ้าอยากให้หมูหยองตอบ ให้แท็ก @หมูหยอง สนอง Need แล้วพิมพ์ชื่อหุ้นนะครับ เช่น "@หมูหยอง สนอง Need PTT น่าซื้อมั้ย"\nส่งคลิปเสียงที่พูดว่า "หมูหยอง ..." ก็ได้ และหลังหมูหยองตอบแล้ว 3 นาที คนเดิมถามต่อได้เลยไม่ต้องแท็กซ้ำ\nนอกนั้นหมูหยองจะเงียบ ไม่กวนครับ\n📚 ความรู้พื้นฐาน: ' + LEARN_URL + '\n(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)']);
       return;
     }
     if (ev.type !== 'message' || !ev.replyToken || !ev.source) return;
     var st = ev.source.type, uid = ev.source.userId, prof = null;
+    var inGroup = (st === 'group' || st === 'room');
+    var m = ev.message || {};
+    var tagged = inGroup && mentionsMe_(m);
+    var follow = inGroup && !tagged && followActive_(ev.source, uid);   // คุยต่อเนื่อง 3 นาทีหลังหมูหยองตอบคนนี้
     if (st === 'user') {
-      prof = lineProfile_(uid);                                     // แชท 1:1 → ต้องเป็นเพื่อนหมูหยอง
-    } else if (st === 'group' || st === 'room') {
-      if (!mentionsMe_(ev.message)) return;                         // กลุ่ม → ตอบเฉพาะตอนถูกแท็ก
-      prof = groupMemberProfile_(ev.source, uid) || (uid ? { displayName: 'เพื่อนในกลุ่ม' } : null);
-    }
-    if (!prof) return;
-    if (!ev.message || ev.message.type !== 'text') {
-      replyLine_(ev.replyToken, ['หมูหยองอ่านได้แค่ข้อความตัวอักษรนะครับ 🐷 พิมพ์ชื่อหุ้นมาได้เลยครับ']);
+      prof = lineProfile_(uid);                                        // แชท 1:1 → ต้องเป็นเพื่อนหมูหยอง
+      if (!prof) return;
+    } else if (inGroup) {
+      if (!tagged && !follow && m.type !== 'audio') return;            // กลุ่ม: ตอบเมื่อแท็ก / คุยต่อเนื่อง / พูดชื่อหมูหยองในคลิปเสียง
+    } else return;
+    var q = '', viaVoice = false;
+    if (m.type === 'audio') {
+      if (!audioQuotaOk_(uid)) return;
+      if ((m.duration || 0) > 60000) {
+        if (st === 'user') replyLine_(ev.replyToken, ['คลิปเสียงยาวเกิน 1 นาทีครับ 🐷 ส่งสั้นๆ ไม่เกิน 1 นาทีนะครับ']);
+        return;
+      }
+      var tr = transcribe_(m.id);
+      if (!tr) { if (st === 'user') replyLine_(ev.replyToken, ['หมูหยองฟังไม่ชัดครับ 🙏 ลองส่งใหม่ หรือพิมพ์มาก็ได้ครับ']); return; }
+      if (inGroup && !tagged && !follow && !/หมู\s*หยอง/.test(tr)) return;   // กลุ่ม: ไม่พูดชื่อ = เงียบ
+      viaVoice = true;
+      q = tr.replace(/หมู\s*หยอง\s*(สนอง\s*need|สนองนีด)?/ig, '').trim() || tr;
+    } else if (m.type === 'text') {
+      q = stripMention_(m).slice(0, 1000);
+    } else {
+      if (st === 'user') replyLine_(ev.replyToken, ['หมูหยองอ่านได้ข้อความตัวอักษรกับข้อความเสียงนะครับ 🐷 พิมพ์หรือพูดชื่อหุ้นมาได้เลยครับ']);
       return;
     }
-    var q = stripMention_(ev.message).slice(0, 1000);
+    if (inGroup) prof = groupMemberProfile_(ev.source, uid) || (uid ? { displayName: 'เพื่อนในกลุ่ม' } : null);
+    if (!prof) return;
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
     if (/^(ความรู้|ห้องเรียน|เรียน|สอน|คู่มือ|มือใหม่|เริ่มต้น|help|ช่วยด้วย|วิธีใช้)/i.test(q) || /ห้องเรียนหมูหยอง|ขอความรู้|ความรู้พื้นฐาน/.test(q)) {
       replyLine_(ev.replyToken, [LEARN_MSG]);                         // ส่งลิงก์ห้องเรียน ไม่ต้องใช้ AI (ฟรี)
@@ -450,8 +468,10 @@ function handleLineEvents_(payload) {
     var ans;
     try { ans = askGemini_(q, prof.displayName); }
     catch (err) { console.error(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
+    if (viaVoice) ans = '🎤 ได้ยินว่า "' + q + '"\n\n' + ans;
     replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
-    try { logChat_(prof.displayName, q, ans); } catch (err2) { console.error(err2); }
+    if (inGroup) markFollow_(ev.source, uid);
+    try { logChat_(prof.displayName + (viaVoice ? ' 🎤' : ''), q, ans); } catch (err2) { console.error(err2); }
   });
 }
 
@@ -479,6 +499,48 @@ function groupMemberProfile_(src, uid) {
     : 'https://api.line.me/v2/bot/room/' + encodeURIComponent(src.roomId) + '/member/' + encodeURIComponent(uid);
   var r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true });
   return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : null;
+}
+
+function followKey_(src, uid) { return 'FOLLOW_' + (src.groupId || src.roomId || '') + '_' + uid; }
+function followActive_(src, uid) { return !!(uid && CacheService.getScriptCache().get(followKey_(src, uid))); }
+function markFollow_(src, uid) { if (uid) CacheService.getScriptCache().put(followKey_(src, uid), '1', 180); }
+
+function audioQuotaOk_(uid) {
+  var limit = Number(prop_('AUDIO_DAILY_LIMIT', '30'));
+  var key = 'AUD_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd') + '_' + uid;
+  var c = CacheService.getScriptCache(), n = Number(c.get(key) || '0');
+  if (n >= limit) return false;
+  c.put(key, String(n + 1), 21600);
+  return true;
+}
+
+/** ถอดเสียงข้อความเสียงจาก LINE ด้วย Gemini (รุ่นเล็กถูกสุดก่อน) คืนข้อความ หรือ '' ถ้าถอดไม่ได้ */
+function transcribe_(msgId) {
+  var apiKey = prop_('GEMINI_KEY', '');
+  if (!apiKey || spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return '';
+  var r = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/message/' + encodeURIComponent(msgId) + '/content', {
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { console.error('โหลดเสียงไม่ได้ ' + r.getResponseCode()); return ''; }
+  var b64 = Utilities.base64Encode(r.getBlob().getBytes());
+  var models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'], mimes = ['audio/mp4', 'audio/aac'];
+  for (var i = 0; i < models.length; i++) {
+    for (var k = 0; k < mimes.length; k++) {
+      var body = { contents: [{ role: 'user', parts: [
+        { text: 'ถอดเสียงพูดในไฟล์นี้เป็นข้อความภาษาไทยตามที่ได้ยิน (ชื่อหุ้นให้เขียนเป็นตัวย่อภาษาอังกฤษ เช่น PTT NVDA) ตอบเฉพาะข้อความที่ถอดได้ ถ้าไม่มีเสียงพูดให้ตอบว่า (ว่าง)' },
+        { inline_data: { mime_type: mimes[k], data: b64 } }] }], generationConfig: { maxOutputTokens: 600, temperature: 0 } };
+      var g = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': apiKey }, payload: JSON.stringify(body) });
+      if (g.getResponseCode() === 200) {
+        var j = JSON.parse(g.getContentText());
+        try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { console.error(e); }
+        var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+        var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
+        return (!t || t === '(ว่าง)') ? '' : t;
+      }
+      console.error('ถอดเสียง ' + models[i] + ' ' + mimes[k] + ' ' + g.getResponseCode() + ' ' + g.getContentText().slice(0, 120));
+    }
+  }
+  return '';
 }
 
 function lineProfile_(uid) {
