@@ -385,7 +385,7 @@ function testSendLatestClip() {
 function destSheet_() {
   var ss = alertSheet_().getParent();
   var sh = ss.getSheetByName('ปลายทาง') || ss.insertSheet('ปลายทาง');
-  if (sh.getLastRow() === 0) sh.appendRow(['id', 'ประเภท', 'เห็นครั้งแรก', 'สถานะ']);
+  if (sh.getLastRow() === 0) sh.appendRow(['id', 'ประเภท', 'เห็นครั้งแรก', 'สถานะ', 'ชื่อ']);
   return sh;
 }
 function destIdOf_(src) { return src ? (src.groupId || src.roomId || src.userId || '') : ''; }
@@ -399,7 +399,10 @@ function trackDest_(ev) {
   for (var i = 1; i < rows.length; i++) if (rows[i][0] === id) { row = i + 1; break; }
   var type = src.groupId ? 'group' : src.roomId ? 'room' : 'user';
   if (gone) { if (row > 0) sh.getRange(row, 4).setValue('ออกแล้ว'); cache.remove(ck); return; }
-  if (row < 0) sh.appendRow([id, type, new Date(), 'ใช้งาน']);
+  var nm = '';
+  if (type === 'user') { try { var pr = UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/' + id, { headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true }); if (pr.getResponseCode() === 200) nm = JSON.parse(pr.getContentText()).displayName || ''; } catch (e) {} }
+  if (row < 0) sh.appendRow([id, type, new Date(), 'ใช้งาน', nm]);
+  else if (nm && !rows[row - 1][4]) sh.getRange(row, 5).setValue(nm);
   else if (rows[row - 1][3] !== 'ใช้งาน') sh.getRange(row, 4).setValue('ใช้งาน');
   cache.put(ck, '1', 21600);
 }
@@ -459,8 +462,19 @@ function setupLoginReminder() {
   console.log('ตั้งเตือนล็อกอิน TradingView 09:00 พรุ่งนี้แล้ว');
 }
 function sendLoginReminder() {
-  var res = pushMessages_([{ type: 'text', text: '🔔 เช้านี้ช่วยล็อกอิน TradingView ใน Chrome ให้หมูหยองหน่อยนะคะ 🐷 หมูหยองจะได้อ่านกราฟของพี่ได้เลย (เปิด Chrome → เข้า tradingview.com → ล็อกอินแล้วทิ้งหน้าไว้)' }]);
-  console.log(res.code + ' ' + res.body);
+  // ห้ามเดาตัวผู้รับ: หา "My Love" จากชื่อโปรไฟล์ที่บอทจำไว้ (ต้องตรงเพียงคนเดียว) หรือใช้ REMINDER_TO ที่ผู้ใช้ยืนยันแล้ว
+  var to = prop_('REMINDER_TO', ''), rows = destSheet_().getDataRange().getValues(), hits = [];
+  if (!to) for (var i = 1; i < rows.length; i++) if (rows[i][1] === 'user' && rows[i][3] === 'ใช้งาน' && /my\s*love/i.test(String(rows[i][4] || ''))) hits.push(rows[i][0]);
+  if (!to && hits.length === 1) to = hits[0];
+  var msg = '🐷 สวัสดีค่ะ หมูหยองผู้ช่วยของสามีนะคะ ขอรบกวนเช้านี้ช่วยล็อกอิน TradingView ใน Chrome ทิ้งหน้าไว้ เพื่อให้หมูหยองอ่านกราฟให้สามีได้ค่ะ (เข้า tradingview.com → ล็อกอิน) ขอบคุณค่ะ 🙏';
+  var token = prop_('LINE_TOKEN', '');
+  if (to) {
+    var r = UrlFetchApp.fetch(LINE_PUSH_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify({ to: to, messages: [{ type: 'text', text: msg }] }) });
+    console.log('ส่งเตือน My Love: ' + r.getResponseCode());
+  } else {   // หาตัวผู้รับไม่เจอ: ส่งข้อความพร้อมลิงก์เพิ่มบอทให้เจ้าของส่งต่อเอง
+    var r2 = pushMessages_([{ type: 'text', text: '🔔 หมูหยองหา "My Love" ในรายชื่อเพื่อนบอทไม่เจอค่ะ เลยส่งต่อให้พี่ช่วยส่งให้เธอเอง ข้อความด้านล่าง:\n\n' + msg + '\n\nถ้ายังไม่ได้เพิ่มบอท กดเพิ่มที่นี่: https://line.me/R/ti/p/@154bxlwe' }]);
+    console.log('ไม่พบ My Love ส่งให้เจ้าของแทน: ' + r2.code);
+  }
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendLoginReminder') ScriptApp.deleteTrigger(t); });
 }
 
