@@ -138,7 +138,7 @@ function analyze(bars) {
   var f382 = fibAt(0.382), f618 = fibAt(0.618), f786 = fibAt(0.786);
 
   function tlAt(b1, p1, b2, p2, x) { return p2 + (p1 - p2) * (x - b2) / (b1 - b2); }
-  var tlHiNow = isNaN(ph2) ? NaN : tlAt(phB1, ph1, phB2, ph2, L);
+  var tlHiNow = isNaN(ph2) || ph1 >= ph2 ? NaN : tlAt(phB1, ph1, phB2, ph2, L);
 
   var planStop = lastSig === 1 && !isNaN(sigStop) ? sigStop : close - P.atrMult * atrV, riskPS = close - planStop;
   var rrRes = nearRes != null && riskPS > 0 ? (nearRes - close) / riskPS : NaN, rrLow = !isNaN(rrRes) && rrRes < P.minRR;
@@ -186,7 +186,9 @@ function draw(bars, A) {
   [[0.382, '#26c6da'], [0.5, '#f6c343'], [0.618, '#ff9800'], [0.786, '#e040fb']].forEach(function (f) { cs.createPriceLine({ price: A.fibAt(f[0]), color: f[1], lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: 'Fibo' + (A.primUp ? '↑ ' : '↓ ') + (f[0] * 100).toFixed(1) + '%' }); });
   if (A.lastSig === 1 && !isNaN(A.sigStop)) { cs.createPriceLine({ price: A.sigStop, color: '#ff1744', lineWidth: 1, lineStyle: 1, title: 'Stop' }); cs.createPriceLine({ price: A.sigTarget, color: '#76ff03', lineWidth: 1, lineStyle: 1, title: 'เป้า' }); }
   cs.setMarkers(A.markers.sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; }));
-  ch.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - 160), to: bars.length + 5 });
+  var showFrom = bars[Math.max(0, bars.length - 160)].t, showTo = bars[bars.length - 1].t;
+  function fit() { try { ch.timeScale().setVisibleRange({ from: showFrom, to: showTo }); } catch (e) {} }
+  fit(); setTimeout(fit, 100); setTimeout(fit, 600);
 }
 
 function show(A) {
