@@ -1,5 +1,5 @@
 <!doctype html><html lang="th"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="pet.webmanifest"><meta name="theme-color" content="#2a1f3d"><link rel="icon" href="pet-icon.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ตุ๊กตาหมูหยอง 3 มิติ</title>
 <style>
 html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 35%,#2a1f3d,#0d0a14);color:#fff;font-family:system-ui,"Noto Sans Thai",sans-serif;overflow:hidden}
@@ -19,7 +19,7 @@ button.on{background:#e63757}
 <div id="ui">
  <div id="bubble">สวัสดีค่ะ หมูหยองเองค่ะ 🐷 พิมพ์ หรือกดไมค์แล้วพูดถามได้เลย เช่น "RSI คืออะไร" หรือ "NVDA เป็นไงบ้าง"</div>
  <div id="styles"></div>
- <div id="row"><input id="q" placeholder="พิมพ์คำถาม..." autocomplete="off"><button id="mic" title="พูดถาม">🎤</button><button id="go">ส่ง</button><button id="snd" title="เปิด/ปิดเสียง">🔊</button></div>
+ <div id="row"><input id="q" placeholder="พิมพ์คำถาม..." autocomplete="off"><button id="mic" title="พูดถาม">🎤</button><button id="go">ส่ง</button><button id="pip" title="ลอยบนหน้าจอ">📌</button><button id="snd" title="เปิด/ปิดเสียง">🔊</button></div>
  <div id="hint">ลากเพื่อหมุนตุ๊กตา • แตะที่ตัวหมูเพื่อให้กระโดด • เพื่อการเรียนรู้ ไม่ใช่คำแนะนำลงทุน</div>
 </div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
@@ -66,7 +66,9 @@ const STY={
 function applyStyle(k){ const t=STY[k]; pink.color.setHex(t.body); dpink.color.setHex(t.dark); pink.metalness=dpink.metalness=t.metal?.85:0; pink.roughness=dpink.roughness=t.metal?.3:.55;
  hat.visible=hatKnob.visible=!!t.hat; hatMat.color.setHex(t.hatc||0xffd166); suit.visible=!!t.suit; glasses.visible=!!t.gl; wiz.visible=!!t.wiz; antenna.visible=!!t.ant; jump=1;
  document.querySelectorAll('#styles button').forEach(b=>b.classList.toggle('sel',b.dataset.k===k)); try{localStorage.setItem('mooStyle',k)}catch(e){} }
-function resize(){const w=innerWidth,h=innerHeight; R.setSize(w,h,false); cam.aspect=w/h; const a=w/h; cam.position.set(0,1.0,a<.8?12.5:(a<1.3?10.5:9)); cam.lookAt(0,.2,0); cam.updateProjectionMatrix();} addEventListener('resize',resize); resize();
+let VW=window;
+function resize(){const w=VW.innerWidth,h=VW.innerHeight; R.setSize(w,h,false); cam.aspect=w/h; const a=w/h; cam.position.set(0,1.0,a<.8?12.5:(a<1.3?10.5:9)); cam.lookAt(0,.2,0); cam.updateProjectionMatrix();} addEventListener('resize',resize); resize();
+
 let speaking=false, jump=0, blink=0, nextBlink=2, yaw=0, drag=null, think=false;
 const ray=new THREE.Raycaster();
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,m:0};});
@@ -92,6 +94,19 @@ async function ask(text){ text=text.trim(); if(!text)return; bub.textContent='�
  catch(e){ think=false; bub.textContent='ต่อสัญญาณไม่ได้ค่ะ ลองใหม่อีกครั้งนะคะ 🐷'; } }
 $('go').onclick=()=>{ask(q.value);q.value=''}; q.addEventListener('keydown',e=>{if(e.key==='Enter'){ask(q.value);q.value=''}});
 $('snd').onclick=()=>{soundOn=!soundOn;$('snd').textContent=soundOn?'🔊':'🔇'; if(!soundOn)speechSynthesis.cancel();};
+
+// ---------- ลอยบนหน้าจอ (Document Picture-in-Picture) ----------
+const pipBtn=$('pip');
+if(!('documentPictureInPicture' in window)){ pipBtn.style.display='none'; }
+else pipBtn.onclick=async()=>{
+ try{ const w=await documentPictureInPicture.requestWindow({width:340,height:460});
+  [...document.styleSheets].forEach(ss=>{ if(ss.ownerNode) w.document.head.appendChild(ss.ownerNode.cloneNode(true)); });
+  w.document.body.style.cssText=document.body.style.cssText;
+  const ui=document.getElementById('ui'), title=document.getElementById('title');
+  w.document.body.append(cv,title,ui); VW=w; w.addEventListener('resize',resize); resize();
+  w.document.getElementById('hint').style.display='none';
+  w.addEventListener('pagehide',()=>{ document.body.append(cv,title,ui); VW=window; resize(); });
+ }catch(e){ bub.textContent='เปิดโหมดลอยไม่ได้ค่ะ ลองใช้ Chrome หรือ Edge รุ่นใหม่ หรือติดตั้งเป็นแอปแทน'; } };
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR){ $('mic').style.display='none'; } else { const rec=new SR(); rec.lang='th-TH'; rec.interimResults=false; let on=false;
  rec.onresult=e=>{const t=e.results[0][0].transcript; q.value=t; ask(t); q.value='';}; rec.onend=()=>{on=false;$('mic').classList.remove('on')}; rec.onerror=()=>{on=false;$('mic').classList.remove('on')};
