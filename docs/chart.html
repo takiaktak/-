@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>กราฟหมูหยอง 🐷</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0e14;color:#e6e6e6;font-family:-apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif}
+  header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#131722;border-bottom:1px solid #2a2e39;font-size:15px}
+  header b{color:#f7a1c4}
+  #sym{opacity:.8}
+  #tv{position:absolute;top:44px;bottom:30px;left:0;right:0}
+  footer{position:absolute;bottom:0;left:0;right:0;height:30px;line-height:30px;font-size:11px;text-align:center;color:#8a8f98;background:#131722}
+</style>
+</head>
+<body>
+<header>🐷 <b>หมูหยอง</b> <span id="sym"></span></header>
+<div id="tv"></div>
+<footer>เส้นส้ม EMA50 • เส้นฟ้า EMA200 • RSI ด้านล่าง • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</footer>
+<script src="https://s3.tradingview.com/tv.js"></script>
+<script>
+  var q = new URLSearchParams(location.search);
+  var s = (q.get('s') || q.get('symbol') || 'SET:SET').toUpperCase().replace(/[^A-Z0-9:._!-]/g, '');
+  var tf = (q.get('tf') || 'D').replace(/[^0-9DWM]/g, '') || 'D';
+  document.getElementById('sym').textContent = s;
+  document.title = s + ' • กราฟหมูหยอง 🐷';
+  new TradingView.widget({
+    container_id: 'tv', autosize: true, symbol: s, interval: tf,
+    timezone: 'Asia/Bangkok', theme: 'dark', style: '1', locale: 'th_TH',
+    toolbar_bg: '#131722', allow_symbol_change: true,
+    withdateranges: true, details: window.innerWidth > 700, hide_side_toolbar: window.innerWidth < 700,
+    studies: [
+      { id: 'MAExp@tv-basicstudies', inputs: { length: 50 } },
+      { id: 'MAExp@tv-basicstudies', inputs: { length: 200 } },
+      'RSI@tv-basicstudies'
+    ],
+    studies_overrides: {
+      'moving average exponential.plot.color.0': '#ff9800',
+      'moving average exponential.plot.color.1': '#2196f3',
+      'moving average exponential.plot.linewidth': 2
+    },
+    overrides: {
+      'paneProperties.background': '#0b0e14',
+      'paneProperties.backgroundType': 'solid'
+    }
+  });
+</script>
+</body>
+</html>
