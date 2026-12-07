@@ -1,0 +1,78 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ตุ๊กตาหมูหยอง 3 มิติ</title>
+<style>
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 35%,#2a1f3d,#0d0a14);color:#fff;font-family:system-ui,"Noto Sans Thai",sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+#bubble{max-width:min(720px,94vw);max-height:32vh;overflow:auto;background:#fff;color:#222;border-radius:18px;padding:12px 16px;font-size:16px;line-height:1.55;white-space:pre-wrap;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#row{display:flex;gap:8px;width:min(720px,94vw)}
+#q{flex:1;border:0;border-radius:24px;padding:12px 16px;font-size:16px}
+button{border:0;border-radius:24px;padding:0 16px;font-size:20px;cursor:pointer;background:#ff8fab;color:#fff;min-height:46px}
+button.on{background:#e63757}
+#hint{font-size:12px;opacity:.7}
+#title{position:fixed;top:10px;left:0;right:0;text-align:center;font-weight:700;letter-spacing:.5px;text-shadow:0 2px 8px #000}
+</style></head><body>
+<div id="title">🐷 หมูหยอง สนอง Need</div>
+<canvas id="c"></canvas>
+<div id="ui">
+ <div id="bubble">สวัสดีค่ะ หมูหยองเองค่ะ 🐷 พิมพ์ หรือกดไมค์แล้วพูดถามได้เลย เช่น "RSI คืออะไร" หรือ "NVDA เป็นไงบ้าง"</div>
+ <div id="row"><input id="q" placeholder="พิมพ์คำถาม..." autocomplete="off"><button id="mic" title="พูดถาม">🎤</button><button id="go">ส่ง</button><button id="snd" title="เปิด/ปิดเสียง">🔊</button></div>
+ <div id="hint">ลากเพื่อหมุนตุ๊กตา • แตะที่ตัวหมูเพื่อให้กระโดด • เพื่อการเรียนรู้ ไม่ใช่คำแนะนำลงทุน</div>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const RELAY='https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
+const cv=document.getElementById('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true}); R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene(); const cam=new THREE.PerspectiveCamera(40,1,.1,100); cam.position.set(0,1.1,6.2); cam.lookAt(0,.9,0);
+S.add(new THREE.HemisphereLight(0xffffff,0x553366,1.1)); const dl=new THREE.DirectionalLight(0xffffff,1.4); dl.position.set(3,5,4); S.add(dl);
+const pink=new THREE.MeshStandardMaterial({color:0xffa6c1,roughness:.55}), dpink=new THREE.MeshStandardMaterial({color:0xff7fa3,roughness:.6}),
+ white=new THREE.MeshStandardMaterial({color:0xffffff}), black=new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:.3}), red=new THREE.MeshStandardMaterial({color:0xb8294f});
+const pig=new THREE.Group(); S.add(pig);
+const mk=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);return o};
+const body=mk(new THREE.SphereGeometry(1.25,40,32),pink,0,.95,0); body.scale.set(1,1.05,.95); pig.add(body);
+const head=new THREE.Group(); head.position.set(0,1.75,.55); pig.add(head);
+head.add(mk(new THREE.SphereGeometry(.95,40,32),pink,0,0,0));
+const snout=mk(new THREE.CylinderGeometry(.38,.42,.36,32),dpink,0,-.12,.85); snout.rotation.x=Math.PI/2; head.add(snout);
+for(const sx of[-1,1]){ head.add(mk(new THREE.SphereGeometry(.07,16,12),black,sx*.14,-.12,1.04)); }
+const eyes=[]; for(const sx of[-1,1]){ const e=new THREE.Group(); e.position.set(sx*.36,.2,.8); e.add(mk(new THREE.SphereGeometry(.2,24,20),white,0,0,0)); e.add(mk(new THREE.SphereGeometry(.12,20,16),black,0,0,.11)); e.add(mk(new THREE.SphereGeometry(.04,12,10),white,.04,.05,.2)); head.add(e); eyes.push(e); }
+for(const sx of[-1,1]){ head.add(mk(new THREE.SphereGeometry(.17,16,12),new THREE.MeshStandardMaterial({color:0xff5f8a,transparent:true,opacity:.55}),sx*.6,-.08,.62)); }
+const ears=[]; for(const sx of[-1,1]){ const e=new THREE.Group(); e.position.set(sx*.62,.78,.1); const c=mk(new THREE.ConeGeometry(.38,.7,24),dpink,0,.25,0); e.add(c); e.rotation.z=-sx*.5; head.add(e); ears.push(e); }
+const mouth=mk(new THREE.SphereGeometry(.2,20,14),red,0,-.5,.8); mouth.scale.set(1.3,.12,.5); head.add(mouth);
+const legs=[]; for(const[x,z] of[[-.6,.55],[.6,.55],[-.6,-.55],[.6,-.55]]){ const l=mk(new THREE.CylinderGeometry(.24,.2,.7,20),dpink,x,.05,z); pig.add(l); legs.push(l); l.add(mk(new THREE.SphereGeometry(.2,16,12),black,0,-.34,0)); }
+const tail=new THREE.Group(); tail.position.set(0,1.1,-1.2); pig.add(tail);
+{ const pts=[]; for(let i=0;i<=24;i++){const t=i/24*Math.PI*3; pts.push(new THREE.Vector3(Math.cos(t)*.14*(1-i/40),Math.sin(t)*.14*(1-i/40),-i*.012));} tail.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),48,.04,8),dpink)); }
+// หมูหยอง (โรยหน้า) เป็นหมวกเล็กๆ
+const hat=mk(new THREE.CylinderGeometry(.5,.62,.28,32),new THREE.MeshStandardMaterial({color:0xffd166}),0,.98,0); hat.position.set(0,.98,-.02); head.add(hat); head.add(mk(new THREE.SphereGeometry(.08,12,10),red,0,1.16,0));
+const floor=mk(new THREE.CircleGeometry(2.2,48),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.35}),0,-.31,0); floor.rotation.x=-Math.PI/2; S.add(floor);
+function resize(){const w=innerWidth,h=innerHeight; R.setSize(w,h,false); cam.aspect=w/h; cam.position.z=w/h<.8?8:6.2; cam.updateProjectionMatrix();} addEventListener('resize',resize); resize();
+let speaking=false, jump=0, blink=0, nextBlink=2, yaw=0, drag=null, think=false;
+const ray=new THREE.Raycaster();
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,m:0};});
+addEventListener('pointermove',e=>{if(!drag)return; const dx=e.clientX-drag.x; drag.x=e.clientX; drag.m+=Math.abs(dx); yaw+=dx*.01;});
+addEventListener('pointerup',e=>{ if(drag&&drag.m<6){ const r=cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),cam); if(ray.intersectObject(pig,true).length) jump=1; } drag=null; });
+const clock=new THREE.Clock();
+R.setAnimationLoop(()=>{ const t=clock.getElapsedTime(), dt=clock.getDelta();
+ const bob=Math.sin(t*2)*.04+(speaking?Math.abs(Math.sin(t*9))*.08:0); jump=Math.max(0,jump-.02); const j=Math.sin(jump*Math.PI)*1.1;
+ pig.position.y=bob+j; pig.rotation.y=yaw+(drag?0:Math.sin(t*.6)*.25); pig.rotation.z=think?Math.sin(t*3)*.06:0;
+ head.rotation.x=speaking?Math.sin(t*8)*.04:Math.sin(t*1.3)*.03; head.rotation.y=think?Math.sin(t*2)*.3:0;
+ ears.forEach((e,i)=>{e.rotation.x=Math.sin(t*3+i)*.12+(jump>0?-.5:0)}); tail.rotation.z=Math.sin(t*6)*.5; tail.rotation.y=Math.sin(t*4)*.3;
+ legs.forEach((l,i)=>{l.scale.y=1+(jump>0?.2:0)+(speaking?Math.sin(t*9+i)*.04:0)});
+ nextBlink-=.016; if(nextBlink<0){blink=1;nextBlink=2+Math.random()*3} blink=Math.max(0,blink-.12); eyes.forEach(e=>e.scale.y=Math.max(.1,1-Math.sin(blink*Math.PI)));
+ mouth.scale.y=speaking?.12+Math.abs(Math.sin(t*10))*.9:(jump>0?.7:.12); R.render(S,cam); });
+// ---------- ถามตอบ ----------
+const $=id=>document.getElementById(id), bub=$('bubble'), q=$('q'); let soundOn=true;
+function say(txt){ if(!soundOn||!window.speechSynthesis)return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(txt.replace(/[🐷📚📈⚠️🎤💤]/gu,'')); u.lang='th-TH'; u.pitch=1.5; u.rate=.95;
+ const v=speechSynthesis.getVoices().find(v=>/th/i.test(v.lang)); if(v)u.voice=v; u.onstart=()=>speaking=true; u.onend=u.onerror=()=>speaking=false; speechSynthesis.speak(u); }
+async function ask(text){ text=text.trim(); if(!text)return; bub.textContent='🐷 ขอคิดแป๊บนะคะ...'; think=true; jump=.6;
+ try{ const r=await fetch(RELAY+'?pet='+encodeURIComponent(text)); const j=await r.json(); think=false; bub.textContent=j.a||'ขอโทษค่ะ หมูหยองไม่ได้ยินคำตอบ ลองใหม่นะคะ'; if(!soundOn){speaking=true;setTimeout(()=>speaking=false,Math.min(8000,bub.textContent.length*60));} say(bub.textContent); }
+ catch(e){ think=false; bub.textContent='ต่อสัญญาณไม่ได้ค่ะ ลองใหม่อีกครั้งนะคะ 🐷'; } }
+$('go').onclick=()=>{ask(q.value);q.value=''}; q.addEventListener('keydown',e=>{if(e.key==='Enter'){ask(q.value);q.value=''}});
+$('snd').onclick=()=>{soundOn=!soundOn;$('snd').textContent=soundOn?'🔊':'🔇'; if(!soundOn)speechSynthesis.cancel();};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){ $('mic').style.display='none'; } else { const rec=new SR(); rec.lang='th-TH'; rec.interimResults=false; let on=false;
+ rec.onresult=e=>{const t=e.results[0][0].transcript; q.value=t; ask(t); q.value='';}; rec.onend=()=>{on=false;$('mic').classList.remove('on')}; rec.onerror=()=>{on=false;$('mic').classList.remove('on')};
+ $('mic').onclick=()=>{ if(on){rec.stop();return;} speechSynthesis&&speechSynthesis.cancel(); try{rec.start();on=true;$('mic').classList.add('on')}catch(e){} }; }
+</script></body></html>
