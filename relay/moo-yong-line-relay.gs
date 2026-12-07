@@ -59,9 +59,55 @@ function doPost(e) {
 }
 
 /** เปิด URL ในเบราว์เซอร์เพื่อเช็กว่าเว็บแอปทำงานอยู่ */
-function doGet() {
+function doGet(e) {
+  var q = (e && e.parameter) || {};
+  if (q.ohlc) return ContentService.createTextOutput(JSON.stringify(ohlc_(q.ohlc, q.tf))).setMimeType(ContentService.MimeType.JSON);
   return ContentService.createTextOutput('🐷 หมูหยอง LINE relay พร้อมทำงาน');
 }
+
+/** แปลงชื่อแบบ TradingView (SET:PTT, NASDAQ:NVDA) เป็นชื่อของ Yahoo Finance */
+function yahooSym_(s) {
+  s = String(s || '').toUpperCase().replace(/[^A-Z0-9:._^=!-]/g, '');
+  var ex = s.indexOf(':') > -1 ? s.split(':')[0] : '', t = s.indexOf(':') > -1 ? s.split(':')[1] : s;
+  if (ex === 'SET' || ex === 'MAI') return t === 'SET' ? '^SET.BK' : t === 'SET50' ? '^SET50.BK' : t + '.BK';
+  if (ex === 'CRYPTO' || ex === 'BINANCE' || ex === 'BITSTAMP' || ex === 'COINBASE') return t.replace(/(USDT|USD)$/, '') + '-USD';
+  if (/^(XAUUSD|GOLD)$/.test(t)) return 'GC=F';
+  if (/^(XAGUSD|SILVER)$/.test(t)) return 'SI=F';
+  if (t === 'DXY') return 'DX-Y.NYB';
+  if (/^[A-Z]{6}$/.test(t) && (ex === 'FX' || ex === 'OANDA' || ex === 'FX_IDC')) return t + '=X';
+  if (t === 'SPX') return '^GSPC';
+  if (t === 'NDX') return '^NDX';
+  return t;
+}
+
+/** ดึงแท่งเทียนรายวัน/รายสัปดาห์ให้หน้ากราฟหมูหยอง (เก็บแคช 10 นาที) */
+function ohlc_(sym, tf) {
+  var ys = yahooSym_(sym), wk = tf === 'W';
+  var key = 'OHLC_' + ys + (wk ? '_W' : '_D');
+  var cache = CacheService.getScriptCache(), hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  var url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ys) + '?range=' + (wk ? '10y' : '3y') + '&interval=' + (wk ? '1wk' : '1d');
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (r.getResponseCode() !== 200) {
+    r = UrlFetchApp.fetch(url.replace('query1', 'query2'), { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (r.getResponseCode() !== 200) return { error: 'ไม่พบข้อมูล ' + ys + ' (' + r.getResponseCode() + ')' };
+  }
+  var res = JSON.parse(r.getContentText()).chart.result;
+  if (!res || !res[0] || !res[0].timestamp) return { error: 'ไม่พบข้อมูล ' + ys };
+  var ts = res[0].timestamp, qd = res[0].indicators.quote[0], tz = res[0].meta.exchangeTimezoneName || 'UTC', bars = [], seen = {};
+  for (var i = 0; i < ts.length; i++) {
+    if (qd.close[i] == null || qd.open[i] == null) continue;
+    var d = Utilities.formatDate(new Date(ts[i] * 1000), tz, 'yyyy-MM-dd');
+    if (seen[d]) bars.pop();
+    seen[d] = 1;
+    bars.push({ t: d, d: d, o: qd.open[i], h: qd.high[i], l: qd.low[i], c: qd.close[i], v: qd.volume[i] || 0 });
+  }
+  var out = { sym: sym, ysym: ys, cur: res[0].meta.currency, bars: bars };
+  try { cache.put(key, JSON.stringify(out), 600); } catch (err) {}
+  return out;
+}
+
+function testOhlc() { var o = ohlc_('SET:PTT', 'D'); console.log(o.error || (o.bars.length + ' แท่ง ล่าสุด ' + JSON.stringify(o.bars[o.bars.length - 1]))); }
 
 /**
  * แปลงข้อความจาก TradingView ให้อ่านง่ายบนมือถือ
@@ -337,7 +383,9 @@ var MOO_PERSONA =
   'ห้ามขอหรือรับรหัสผ่าน เลขบัญชี หรือข้อมูลส่วนตัว ห้ามรับปากผลตอบแทน ' +
   'ถ้าเป็นเรื่องอื่นที่ไม่เกี่ยวกับการลงทุน ตอบสั้นๆ อย่างเป็นมิตรได้ ' +
   'ปิดท้ายทุกครั้งด้วย "(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)" ' +
-  'และถ้าพูดถึงหุ้นตัวใดตัวหนึ่ง ใส่ลิงก์กราฟธีมดำของหมูหยอง https://takiaktak.github.io/-/chart.html?s=ตลาด:ชื่อย่อ เช่น ?s=SET:PTT หรือ ?s=NASDAQ:NVDA หรือ ?s=BITSTAMP:BTCUSD';
+  'และถ้าพูดถึงหุ้นตัวใดตัวหนึ่ง ปิดท้ายด้วยลิงก์ 2 บรรทัดนี้ (แทน ตลาด:ชื่อย่อ เช่น SET:PTT, NASDAQ:NVDA, CRYPTO:BTC, TVC:GOLD) ' +
+  '"🐷 กราฟหมูหยอง (B/S แนวรับต้าน Fibo Stop): https://takiaktak.github.io/-/chart.html?s=ตลาด:ชื่อย่อ" และ ' +
+  '"📈 TradingView: https://th.tradingview.com/chart/eRJVKN4W/?symbol=ตลาด%3Aชื่อย่อ"';
 
 function handleLineEvents_(payload) {
   (payload.events || []).forEach(function (ev) {
