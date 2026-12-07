@@ -11,10 +11,14 @@ html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 35%,#2a1
 button{border:0;border-radius:24px;padding:0 16px;font-size:20px;cursor:pointer;background:#ff8fab;color:#fff;min-height:46px}
 button.on{background:#e63757}
 #styles{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#styles button{min-height:34px;font-size:13px;padding:0 12px;background:#4b3b6b}#styles button.sel{background:#ff8fab}
+body.desk{background:transparent!important}body.desk #title,body.desk #hint,body.desk #styles{display:none}
+body.desk #ui{background:none}body.desk #bubble{font-size:14px;max-height:26vh}
+body.desk #drag{display:block}#drag{display:none;position:fixed;top:0;left:0;right:0;height:34px;-webkit-app-region:drag;z-index:5;text-align:center;font-size:11px;opacity:.0;line-height:34px;color:#fff}
+body.desk #drag:hover{opacity:.7;background:rgba(0,0,0,.35)}body.desk #row,body.desk #bubble{-webkit-app-region:no-drag}
 #hint{font-size:12px;opacity:.7}
 #title{position:fixed;top:10px;left:0;right:0;text-align:center;font-weight:700;letter-spacing:.5px;text-shadow:0 2px 8px #000}
 </style></head><body>
-<div id="title">🐷 หมูหยอง สนอง Need</div>
+<div id="drag">⠿ ลากเพื่อย้ายหมูหยอง</div><div id="title">🐷 หมูหยอง สนอง Need</div>
 <canvas id="c"></canvas>
 <div id="ui">
  <div id="bubble">สวัสดีค่ะ หมูหยองเองค่ะ 🐷 พิมพ์ หรือกดไมค์แล้วพูดถามได้เลย เช่น "RSI คืออะไร" หรือ "NVDA เป็นไงบ้าง"</div>
@@ -26,8 +30,9 @@ button.on{background:#e63757}
 <script type="module">
 import * as THREE from 'three';
 const RELAY='https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
+if(location.search.includes('desktop'))document.body.classList.add('desk');
 const cv=document.getElementById('c');
-const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true}); R.setPixelRatio(Math.min(devicePixelRatio,2));
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true}); R.setClearColor(0x000000,0); R.setPixelRatio(Math.min(devicePixelRatio,2));
 const S=new THREE.Scene(); const cam=new THREE.PerspectiveCamera(40,1,.1,100); cam.position.set(0,1.1,6.2); cam.lookAt(0,.9,0);
 S.add(new THREE.HemisphereLight(0xffffff,0x553366,1.1)); const dl=new THREE.DirectionalLight(0xffffff,1.4); dl.position.set(3,5,4); S.add(dl);
 const pink=new THREE.MeshStandardMaterial({color:0xffa6c1,roughness:.55}), dpink=new THREE.MeshStandardMaterial({color:0xff7fa3,roughness:.6}),
