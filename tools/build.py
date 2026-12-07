@@ -13,6 +13,7 @@ def font(name,size):
 ft=font('Loma-Bold',58); fb=font('Loma',36); fs=font('Loma',26)
 exec(open(os.path.join(os.path.dirname(__file__),'anchor_src.py'),encoding='utf-8').read())
 def strip(s): return ''.join(ch for ch in s if ord(ch)<0x2000 or 0x2010<=ord(ch)<=0x2030)
+SHOW='หมูหยองนิวส์'
 def slide(seg,i,n,mouth):
     im=Image.new('RGB',(W,H),'#10192b'); d=ImageDraw.Draw(im)
     d.rectangle([0,0,W,120],fill='#1d2c4a'); d.text((60,28),strip(seg['title']),font=ft,fill='#ffd166')
@@ -20,7 +21,7 @@ def slide(seg,i,n,mouth):
     anchor(d,1080,430)
     if mouth:
         x,y=1080,370; d.ellipse([x-14,y+38,x+14,y+64],fill='#b8405e'); d.ellipse([x-8,y+52,x+8,y+62],fill='#ff8fab')
-    d.rectangle([0,600,W,660],fill='#c2185b'); d.text((30,612),'หมูหยองนิวส์  •  '+strip(seg['title']),font=fs,fill='#fff')
+    d.rectangle([0,600,W,660],fill='#c2185b'); d.text((30,612),SHOW+'  •  '+strip(seg['title']),font=fs,fill='#fff')
     d.text((60,670),f'หมูหยอง ชนะหุ้น  |  {i+1}/{n}  |  ไม่ใช่คำแนะนำการลงทุน ผู้ลงทุนตัดสินใจเอง',font=fs,fill='#8899bb')
     return im
 async def _edge(text,out):
@@ -42,7 +43,8 @@ def tts(text,out):
     # gTTS is slow-ish and plain: speed up a bit and brighten for a cute anchor tone
     subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','rubberband=pitch=1.12:formant=preserved:tempo=1.18'),out],check=True)
 def main(ep_path):
-    ep=json.load(open(ep_path,encoding='utf-8')); date=ep['date']; segs=ep['segments']
+    global SHOW
+    ep=json.load(open(ep_path,encoding='utf-8')); SHOW=ep.get('show',SHOW); lesson=ep.get('lesson'); date=('learn-'+lesson) if lesson else ep['date']; segs=ep['segments']
     tmp=f'/tmp/build-{date}'; shutil.rmtree(tmp,ignore_errors=True); os.makedirs(tmp)
     parts=[]
     for i,seg in enumerate(segs):
@@ -66,9 +68,11 @@ def main(ep_path):
     Image.open(f'{tmp}/c0.png').convert('RGB').resize((640,360)).save(prev,quality=85)
     dur=float(subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',out],capture_output=True,text=True).stdout)
     if dur>15*60: raise SystemExit(f'clip too long: {dur:.0f}s (max 15 min)')
+    if lesson:
+        print('built lesson',out,round(dur),'s'); return
     json.dump({'date':date,'video':f'clips/{date}.mp4','preview':f'clips/{date}.jpg','duration_ms':int(dur*1000),'text':ep.get('text','')},open('docs/latest.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
     # keep only last 14 clips
-    clips=sorted(f for f in os.listdir('docs/clips') if f.endswith('.mp4'))
+    clips=sorted(f for f in os.listdir('docs/clips') if f.endswith('.mp4') and not f.startswith('learn-'))
     for old in clips[:-14]:
         for ext in ('.mp4','.jpg'):
             p='docs/clips/'+old[:-4]+ext

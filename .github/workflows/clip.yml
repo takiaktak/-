@@ -18,8 +18,8 @@ jobs:
       - run: pip install -q edge-tts gTTS pillow
       - name: build
         run: |
-          if [ -n "${{ github.event.inputs.episode }}" ]; then EP="${{ github.event.inputs.episode }}"; else EP=$(git diff --name-only HEAD~1 HEAD -- 'episodes/*.json' | tail -1); fi
-          echo "episode: $EP"; python3 tools/build.py "$EP"
+          if [ -n "${{ github.event.inputs.episode }}" ]; then EPS="${{ github.event.inputs.episode }}"; else EPS=$(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'episodes/*.json'); fi
+          for EP in $EPS; do echo "episode: $EP"; python3 tools/build.py "$EP"; done
       - name: commit clip
         run: |
           git config user.name "moo-yong-bot"; git config user.email "actions@users.noreply.github.com"
