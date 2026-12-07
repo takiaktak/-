@@ -3,7 +3,7 @@ episode = {"date":"YYYY-MM-DD","text":"LINE text summary","segments":[{"title":.
 """
 import sys, os, json, subprocess, asyncio, wave, struct, math, shutil
 from PIL import Image, ImageDraw, ImageFont
-import edge_tts
+import edge_tts, time
 VOICE=os.environ.get('VOICE','th-TH-PremwadeeNeural'); RATE=os.environ.get('RATE','+0%'); PITCH=os.environ.get('PITCH','+12Hz')
 W,H=1280,720; FPS=12
 def font(name,size):
@@ -23,15 +23,31 @@ def slide(seg,i,n,mouth):
     d.rectangle([0,600,W,660],fill='#c2185b'); d.text((30,612),'หมูหยองนิวส์  •  '+strip(seg['title']),font=fs,fill='#fff')
     d.text((60,670),f'หมูหยอง ชนะหุ้น  |  {i+1}/{n}  |  ไม่ใช่คำแนะนำการลงทุน ผู้ลงทุนตัดสินใจเอง',font=fs,fill='#8899bb')
     return im
-async def tts(text,out):
+async def _edge(text,out):
     await edge_tts.Communicate(text,VOICE,rate=RATE,pitch=PITCH).save(out)
+ENGINE=os.environ.get('TTS','auto')   # auto = edge -> gtts fallback
+def tts(text,out):
+    global ENGINE
+    if ENGINE in('auto','edge'):
+        for attempt in range(2):
+            try:
+                asyncio.run(_edge(text,out))
+                if os.path.getsize(out)>0: ENGINE='edge'; return
+            except Exception as e: print('edge-tts failed:',str(e)[:120])
+            time.sleep(3)
+        if ENGINE=='edge': raise SystemExit('edge-tts failed')
+        ENGINE='gtts'
+    from gtts import gTTS
+    raw=out+'.raw.mp3'; gTTS(text,lang='th').save(raw)
+    # gTTS is slow-ish and plain: speed up a bit and brighten for a cute anchor tone
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','rubberband=pitch=1.12:formant=preserved:tempo=1.18'),out],check=True)
 def main(ep_path):
     ep=json.load(open(ep_path,encoding='utf-8')); date=ep['date']; segs=ep['segments']
     tmp=f'/tmp/build-{date}'; shutil.rmtree(tmp,ignore_errors=True); os.makedirs(tmp)
     parts=[]
     for i,seg in enumerate(segs):
         mp3=f'{tmp}/a{i}.mp3'; wav=f'{tmp}/a{i}.wav'
-        asyncio.run(tts(seg['narration'],mp3))
+        tts(seg['narration'],mp3)
         subprocess.run(['ffmpeg','-y','-loglevel','error','-i',mp3,'-af','apad=pad_dur=0.7','-ac','1','-ar','24000',wav],check=True)
         slide(seg,i,len(segs),False).save(f'{tmp}/c{i}.png'); slide(seg,i,len(segs),True).save(f'{tmp}/o{i}.png')
         w=wave.open(wav); sr=w.getframerate(); raw=w.readframes(w.getnframes()); nS=len(raw)//2
@@ -57,5 +73,5 @@ def main(ep_path):
         for ext in ('.mp4','.jpg'):
             p='docs/clips/'+old[:-4]+ext
             if os.path.exists(p): os.remove(p)
-    print('built',out,round(dur),'s')
+    print('built',out,round(dur),'s, voice engine:',ENGINE)
 if __name__=='__main__': main(sys.argv[1])

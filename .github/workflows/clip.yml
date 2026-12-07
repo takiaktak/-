@@ -14,8 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 2}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-tlwg-loma-otf libraqm0
-      - run: pip install -q edge-tts pillow
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-tlwg-loma-otf libraqm0 rubberband-cli
+      - run: pip install -q edge-tts gTTS pillow
       - name: build
         run: |
           if [ -n "${{ github.event.inputs.episode }}" ]; then EP="${{ github.event.inputs.episode }}"; else EP=$(git diff --name-only HEAD~1 HEAD -- 'episodes/*.json' | tail -1); fi
