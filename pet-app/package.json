@@ -1,6 +1,6 @@
 {
   "name": "moo-yong-pet",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "ตุ๊กตาหมูหยอง 3 มิติ เดินเล่นบนหน้าจอ คลิกเพื่อถามตอบ",
   "main": "main.js",
   "author": "moo-yong",

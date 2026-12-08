@@ -10,7 +10,7 @@ const RELAY = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMg
 const PET = { w: 160, h: 168 };   // เล็กลง 20% จากเดิม 200×210
 const RANGE = 45;                  // เดินห่างจากจุดตั้งต้นได้ข้างละ 45 จุด (รวมไป-กลับไม่เกิน ~1 นิ้ว)
 const CHAT = { w: 380, h: 600 };
-const STYLES = { boy: '👦 พ่อหนุ่มหัวหยอง', pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
+const STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน', pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
 
 let win, tray;
 let mode = 'pet';            // pet | chat
@@ -20,8 +20,8 @@ let vx = 0, idleUntil = 0, walkUntil = 0, dragging = false;
 
 // ---------- ตั้งค่าที่จำไว้ ----------
 const cfgFile = () => path.join(app.getPath('userData'), 'settings.json');
-let cfg = { walk: true, style: 'boy', sound: true, v: 2 };
-function loadCfg() { try { const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); if (!o.v) { o.style = 'boy'; o.v = 2; delete o.pos; } cfg = { ...cfg, ...o }; } catch (e) {} }
+let cfg = { walk: true, style: 'boyphoto', sound: true, v: 3 };
+function loadCfg() { try { const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); if (!o.v || o.v < 3) { o.style = 'boyphoto'; o.v = 3; } if (!o.v) delete o.pos; cfg = { ...cfg, ...o }; } catch (e) {} }
 function saveCfg() { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) {} }
 
 function area() { return screen.getDisplayNearestPoint(pos ? { x: pos.x + PET.w / 2, y: pos.y + PET.h / 2 } : screen.getCursorScreenPoint()).workArea; }
