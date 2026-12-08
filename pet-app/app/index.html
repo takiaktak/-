@@ -4,9 +4,9 @@
 <style>
 html,body{margin:0;height:100%;background:transparent;color:#fff;font-family:-apple-system,system-ui,"Thonburi","Noto Sans Thai",sans-serif;overflow:hidden;user-select:none}
 #c{position:fixed;left:0;right:0;bottom:0;width:100%;height:100%;cursor:pointer}
-#panel{display:none;position:fixed;left:8px;right:8px;top:8px;bottom:200px;flex-direction:column;gap:8px;padding:12px;border-radius:20px;background:rgba(32,24,48,.93);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#panel{display:none;position:fixed;left:8px;right:8px;top:8px;bottom:160px;flex-direction:column;gap:8px;padding:12px;border-radius:20px;background:rgba(32,24,48,.93);box-shadow:0 8px 30px rgba(0,0,0,.45)}
 body.chat #panel{display:flex}
-body.chat #c{height:210px}
+body.chat #c{height:168px}
 #top{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
 #top span{flex:1}
 #x,#snd{background:#4b3b6b;min-height:30px;width:30px;padding:0;font-size:16px}
@@ -37,7 +37,7 @@ const $ = id => document.getElementById(id);
 const cv = $('c');
 const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); R.setClearColor(0, 0); R.setPixelRatio(Math.min(devicePixelRatio, 2));
 const S = new THREE.Scene(); const cam = new THREE.PerspectiveCamera(32, 1, .1, 100);
-S.add(new THREE.HemisphereLight(0xffffff, 0x553366, 1.1)); const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(3, 5, 4); S.add(dl);
+S.add(new THREE.HemisphereLight(0xffffff, 0x553366, 1.1)); const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(3, 5, 4); S.add(dl); const fl = new THREE.DirectionalLight(0xffffff, .7); fl.position.set(0, 2, 8); S.add(fl);
 const pink = new THREE.MeshStandardMaterial({ color: 0xffa6c1, roughness: .55 }), dpink = new THREE.MeshStandardMaterial({ color: 0xff7fa3, roughness: .6 }),
   white = new THREE.MeshStandardMaterial({ color: 0xffffff }), black = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: .3 }), red = new THREE.MeshStandardMaterial({ color: 0xb8294f });
 const root = new THREE.Group(); S.add(root);
@@ -68,13 +68,49 @@ const suit = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ col
 const glasses = new THREE.Group(); for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.24, .035, 8, 24), black); r.position.set(sx * .36, .2, .97); glasses.add(r); } glasses.add(mk(new THREE.BoxGeometry(.2, .03, .03), black, 0, .2, .99)); head.add(glasses);
 const wiz = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: 0x5b3fa8 }); wiz.add(mk(new THREE.CylinderGeometry(.75, .75, .06, 32), m, 0, 0, 0)); wiz.add(mk(new THREE.ConeGeometry(.5, 1.2, 32), m, 0, .62, 0)); wiz.add(mk(new THREE.OctahedronGeometry(.14), new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xaa8800 }), .2, .55, .45)); wiz.position.set(0, .95, 0); head.add(wiz); }
 const antenna = new THREE.Group(); antenna.add(mk(new THREE.CylinderGeometry(.03, .03, .5, 8), new THREE.MeshStandardMaterial({ color: 0x99aabb, metalness: .8 }), 0, .25, 0)); antenna.add(mk(new THREE.SphereGeometry(.1, 16, 12), new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00aacc }), 0, .55, 0)); antenna.position.set(0, .95, 0); head.add(antenna);
-let STYLES = { pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
+
+// ---------- พ่อหนุ่มหัวหยอง (เด็กผู้ชายผมหยิก ชุดสูทสีกรมท่า) ----------
+const boy = new THREE.Group(); root.add(boy);
+const skin = new THREE.MeshStandardMaterial({ color: 0xffdcc4, roughness: .55 }), navy = new THREE.MeshStandardMaterial({ color: 0x1f2f63, roughness: .75 }),
+  navyD = new THREE.MeshStandardMaterial({ color: 0x172452, roughness: .7 }), shirt = new THREE.MeshStandardMaterial({ color: 0xf7f7f7, roughness: .7 }),
+  hairM = new THREE.MeshStandardMaterial({ color: 0x15110f, roughness: .45 }), shoe = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: .3 }),
+  btn = new THREE.MeshStandardMaterial({ color: 0x0d1430, roughness: .3 });
+const bLegs = []; for (const sx of [-1, 1]) { const p = new THREE.Group(); p.position.set(sx * .24, .95, 0); boy.add(p); bLegs.push(p);
+  p.add(mk(new THREE.CapsuleGeometry(.2, .65, 6, 16), navy, 0, -.55, 0)); const sh = mk(new THREE.SphereGeometry(.22, 16, 12), shoe, 0, -1.08, .08); sh.scale.set(1, .6, 1.4); p.add(sh); }
+const torso = mk(new THREE.CapsuleGeometry(.56, .55, 8, 24), navy, 0, 1.45, 0); torso.scale.set(1, 1, .8); boy.add(torso);
+// เสื้อเชิ้ตขาวรูปตัว V + เน็คไท + กระดุมเสื้อกั๊ก + ผ้าเช็ดหน้าที่กระเป๋า
+const vee = mk(new THREE.ConeGeometry(.24, .62, 3), shirt, 0, 1.78, .43); vee.rotation.x = Math.PI; vee.scale.z = .25; boy.add(vee);
+const tie = mk(new THREE.ConeGeometry(.08, .5, 4), navyD, 0, 1.7, .48); tie.rotation.x = Math.PI; tie.scale.z = .4; boy.add(tie);
+boy.add(mk(new THREE.SphereGeometry(.06, 10, 8), navyD, 0, 1.98, .44));
+for (let i = 0; i < 3; i++) boy.add(mk(new THREE.SphereGeometry(.035, 10, 8), btn, .05, 1.42 - i * .17, .46));
+const hank = mk(new THREE.BoxGeometry(.16, .07, .03), shirt, .3, 1.63, .41); hank.rotation.z = -.15; boy.add(hank);
+const bArms = []; for (const sx of [-1, 1]) { const a = new THREE.Group(); a.position.set(sx * .58, 1.85, 0); boy.add(a); bArms.push(a);
+  const sl = mk(new THREE.CapsuleGeometry(.15, .55, 6, 12), navy, 0, -.38, 0); a.add(sl); a.add(mk(new THREE.SphereGeometry(.13, 14, 10), skin, 0, -.78, 0)); a.rotation.z = sx * .18; }
+const bHead = new THREE.Group(); bHead.position.set(0, 2.62, 0); boy.add(bHead);
+const face = mk(new THREE.SphereGeometry(.72, 40, 32), skin, 0, 0, 0); face.scale.set(1, .98, .95); bHead.add(face);
+for (const sx of [-1, 1]) { const er = mk(new THREE.SphereGeometry(.14, 14, 10), skin, sx * .7, -.04, 0); er.scale.set(.6, 1, .9); bHead.add(er); }
+const bEyes = []; for (const sx of [-1, 1]) { const e = new THREE.Group(); e.position.set(sx * .24, .02, .64); const pu = mk(new THREE.SphereGeometry(.085, 16, 12), new THREE.MeshStandardMaterial({ color: 0x1a120d, roughness: .2 }), 0, 0, 0); pu.scale.set(1, .8, .5); e.add(pu); e.add(mk(new THREE.SphereGeometry(.025, 8, 6), white, .03, .03, .04)); bHead.add(e); bEyes.push(e); }
+for (const sx of [-1, 1]) { const br = mk(new THREE.BoxGeometry(.18, .03, .02), hairM, sx * .24, .17, .66); br.rotation.z = -sx * .08; bHead.add(br); }
+for (const sx of [-1, 1]) bHead.add(mk(new THREE.SphereGeometry(.1, 12, 10), blush, sx * .4, -.17, .56));
+const nose = mk(new THREE.SphereGeometry(.05, 10, 8), skin, 0, -.1, .71); bHead.add(nose);
+const smile = new THREE.Mesh(new THREE.TorusGeometry(.13, .022, 8, 20, Math.PI), new THREE.MeshStandardMaterial({ color: 0x9c4a3c })); smile.position.set(0, -.25, .64); smile.rotation.z = Math.PI; bHead.add(smile);
+const bMouth = mk(new THREE.SphereGeometry(.09, 14, 10), red, 0, -.31, .64); bMouth.scale.set(1.2, .1, .4); bHead.add(bMouth);
+// ผมหยิก: ลูกกลมเล็กๆ จำนวนมากรอบศีรษะ เว้นหน้าไว้
+{ const N = 170; for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 1.45, r = Math.sqrt(Math.max(0, 1 - y * y)), th = i * 2.39996;
+    const x = Math.cos(th) * r, z = Math.sin(th) * r; if (y < .38 && z > .2 && Math.abs(x) < .78) continue; if (y < -.05 && z > -.4) continue; if (y < -.35) continue;
+    const rr = .12 + ((i * 37) % 7) * .01; bHead.add(mk(new THREE.SphereGeometry(rr, 10, 8), hairM, x * .7, y * .66 + .14, z * .7)); }
+  for (let i = 0; i < 9; i++) { const x = -.5 + i * .125; bHead.add(mk(new THREE.SphereGeometry(.11, 10, 8), hairM, x * .95, .42 - Math.abs(x) * .2, .55 - Math.abs(x) * .32)); } }
+boy.visible = false;
+let STYLES = { boy: '👦 พ่อหนุ่มหัวหยอง',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
 const STY = {
+  boy: { isBoy: 1, body: 0xffa6c1, dark: 0xff7fa3 },
   pink: { body: 0xffa6c1, dark: 0xff7fa3, hat: 1 }, floss: { body: 0xd9954a, dark: 0xb8742f, hat: 1, hatc: 0xfff1c9 },
   news: { body: 0xffb3c8, dark: 0xff8fb0, suit: 1, gl: 1 }, wizard: { body: 0xc9a6ff, dark: 0xa57df0, wiz: 1 }, robot: { body: 0x9fb4c8, dark: 0x6f8aa3, ant: 1, metal: 1 } };
-let style = 'pink';
-function applyStyle(k, save) { const t = STY[k] || STY.pink; style = STY[k] ? k : 'pink'; pink.color.setHex(t.body); dpink.color.setHex(t.dark); pink.metalness = dpink.metalness = t.metal ? .85 : 0; pink.roughness = dpink.roughness = t.metal ? .3 : .55;
+let style = 'boy'; const bub = $('bubble'), q = $('q'); let asked = false;
+const GREET_PIG = bub.textContent, GREET_BOY = 'สวัสดีครับ พ่อหนุ่มหัวหยองเองครับ 👦 พิมพ์ถามได้เลย เช่น "RSI คืออะไร" หรือ "NVDA เป็นไงบ้าง"\nอยากพูดแทนพิมพ์ กดปุ่ม 🎤 ก่อนนะครับ';
+function applyStyle(k, save) { const t = STY[k] || STY.boy; style = STY[k] ? k : 'boy'; pig.visible = !t.isBoy; boy.visible = !!t.isBoy; act = t.isBoy ? A.boy : A.pig; pink.color.setHex(t.body); dpink.color.setHex(t.dark); pink.metalness = dpink.metalness = t.metal ? .85 : 0; pink.roughness = dpink.roughness = t.metal ? .3 : .55;
   hat.visible = hatKnob.visible = !!t.hat; hatMat.color.setHex(t.hatc || 0xffd166); suit.visible = !!t.suit; glasses.visible = !!t.gl; wiz.visible = !!t.wiz; antenna.visible = !!t.ant; jump = 1;
+  if (!asked) bub.textContent = t.isBoy ? GREET_BOY : GREET_PIG;
   document.querySelectorAll('#styles button').forEach(b => b.classList.toggle('sel', b.dataset.k === style)); if (save) moo.setStyle(style); }
 function buildStyles() { const sb = $('styles'); sb.innerHTML = ''; Object.entries(STYLES).forEach(([k, n]) => { const b = document.createElement('button'); b.textContent = n; b.dataset.k = k; b.onclick = () => applyStyle(k, true); sb.appendChild(b); }); }
 buildStyles();
@@ -87,7 +123,7 @@ function setMode(m) { mode = m; document.body.classList.toggle('chat', m === 'ch
 
 // ---------- เมาส์: คลิกทะลุ / ลาก / คลิกเปิดแชท ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-function overPig(e) { const r = cv.getBoundingClientRect(); if (e.clientY < r.top) return false; ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObject(pig, true).length > 0; }
+function overPig(e) { const r = cv.getBoundingClientRect(); if (e.clientY < r.top) return false; ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObject(act.g, true).length > 0; }
 let hov = false, press = null;
 addEventListener('mousemove', e => { if (mode !== 'pet' || press) return; const o = overPig(e); if (o !== hov) { hov = o; moo.hover(o); } });
 addEventListener('mouseleave', () => { if (mode === 'pet' && !press && hov) { hov = false; moo.hover(false); } });
@@ -101,6 +137,8 @@ cv.addEventListener('pointerup', e => { if (!press) return; const p = press; pre
   if (p.moved < 5) { jump = 1; if (mode === 'pet') moo.openChat(); } });
 
 // ---------- ท่าทาง ----------
+const A = { pig: { g: pig, head, legs, eyes, mouth, ears, tail, arms: [], ms: .12 }, boy: { g: boy, head: bHead, legs: bLegs, eyes: bEyes, mouth: bMouth, ears: [], tail: null, arms: bArms, ms: .1 } };
+let act = A.boy;
 let walking = 0, speaking = false, think = false, jump = 0, blink = 0, nextBlink = 2, yaw = 0, targetYaw = 0, dangle = 0;
 const clock = new THREE.Clock();
 R.setAnimationLoop(() => {
@@ -110,24 +148,28 @@ R.setAnimationLoop(() => {
   const isDrag = press && press.drag; dangle += ((isDrag ? 1 : 0) - dangle) * Math.min(1, dt * 8);
   jump = Math.max(0, jump - dt * 1.4); const j = Math.sin(jump * Math.PI) * .8;
   const step = walking ? Math.sin(t * 11) : 0;
-  pig.position.y = Math.sin(t * 2) * .03 + (walking ? Math.abs(step) * .12 : 0) + (speaking ? Math.abs(Math.sin(t * 9)) * .06 : 0) + j + dangle * .3;
-  pig.rotation.y = yaw; pig.rotation.z = think ? Math.sin(t * 3) * .06 : dangle * Math.sin(t * 6) * .12;
-  head.rotation.x = speaking ? Math.sin(t * 8) * .05 : Math.sin(t * 1.3) * .03; head.rotation.y = think ? Math.sin(t * 2) * .3 : 0;
-  legs.forEach((l, i) => { const ph = (i === 0 || i === 3) ? 1 : -1; l.rotation.x = walking ? step * .55 * ph : dangle * Math.sin(t * 10 + i) * .5; });
-  ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 3 + i) * .12 + (jump > 0 || walking ? -.3 : 0); });
-  tail.rotation.z = Math.sin(t * (walking ? 12 : 6)) * .5; tail.rotation.y = Math.sin(t * 4) * .3;
-  shadow.scale.setScalar(1 - Math.min(.5, (j + dangle * .3) * .4));
-  nextBlink -= dt; if (nextBlink < 0) { blink = 1; nextBlink = 2 + Math.random() * 3; } blink = Math.max(0, blink - dt * 7); eyes.forEach(e => e.scale.y = Math.max(.1, 1 - Math.sin(blink * Math.PI)));
-  mouth.scale.y = speaking ? .12 + Math.abs(Math.sin(t * 10)) * .9 : (jump > 0 || isDrag ? .7 : .12);
+  const g = act.g;
+  g.position.y = Math.sin(t * 2) * .03 + (walking ? Math.abs(step) * .12 : 0) + (speaking ? Math.abs(Math.sin(t * 9)) * .06 : 0) + j + dangle * .3;
+  g.rotation.y = yaw; g.rotation.z = think ? Math.sin(t * 3) * .06 : dangle * Math.sin(t * 6) * .12;
+  act.head.rotation.x = speaking ? Math.sin(t * 8) * .05 : Math.sin(t * 1.3) * .03; act.head.rotation.y = think ? Math.sin(t * 2) * .3 : 0;
+  if (act === A.pig) act.legs.forEach((l, i) => { const ph = (i === 0 || i === 3) ? 1 : -1; l.rotation.x = walking ? step * .55 * ph : dangle * Math.sin(t * 10 + i) * .5; });
+  else act.legs.forEach((l, i) => { l.rotation.x = walking ? step * .5 * (i ? -1 : 1) : dangle * Math.sin(t * 10 + i) * .4; });
+  act.arms.forEach((a, i) => { const sx = i ? 1 : -1; a.rotation.x = walking ? -step * .5 * (i ? -1 : 1) : (speaking && i ? -.4 + Math.sin(t * 6) * .25 : 0); a.rotation.z = sx * (.18 + (jump > 0 || isDrag ? .9 : 0) + (think && !i ? .2 : 0)); });
+  act.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 3 + i) * .12 + (jump > 0 || walking ? -.3 : 0); });
+  if (act.tail) { act.tail.rotation.z = Math.sin(t * (walking ? 12 : 6)) * .5; act.tail.rotation.y = Math.sin(t * 4) * .3; }
+  shadow.scale.setScalar((1 - Math.min(.5, (j + dangle * .3) * .4)) * (act === A.boy ? .7 : 1));
+  nextBlink -= dt; if (nextBlink < 0) { blink = 1; nextBlink = 2 + Math.random() * 3; } blink = Math.max(0, blink - dt * 7); act.eyes.forEach(e => e.scale.y = Math.max(.1, 1 - Math.sin(blink * Math.PI)));
+  act.mouth.scale.y = speaking ? .1 + Math.abs(Math.sin(t * 10)) * .9 : (jump > 0 || isDrag ? .6 : .1);
+  if (act === A.boy) smile.visible = !speaking && !(jump > 0 || isDrag);
   R.render(S, cam);
 });
 
 // ---------- ถามตอบ ----------
-const bub = $('bubble'), q = $('q'); let soundOn = true;
+let soundOn = true;
 function say(txt) { if (!soundOn || !window.speechSynthesis) { speaking = true; setTimeout(() => speaking = false, Math.min(8000, txt.length * 60)); return; }
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = 'th-TH'; u.pitch = 1.4; u.rate = .95;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = 'th-TH'; u.pitch = act === A.boy ? 1.25 : 1.4; u.rate = .95;
   const v = speechSynthesis.getVoices().find(v => /^th/i.test(v.lang)); if (v) u.voice = v; u.onstart = () => speaking = true; u.onend = u.onerror = () => speaking = false; speechSynthesis.speak(u); }
-async function ask(text) { text = (text || '').trim(); if (!text) return; q.value = ''; bub.textContent = '🐷 ขอคิดแป๊บนะคะ...'; think = true; jump = .6;
+async function ask(text) { text = (text || '').trim(); if (!text) return; asked = true; q.value = ''; bub.textContent = '🐷 ขอคิดแป๊บนะคะ...'; think = true; jump = .6;
   const a = await moo.ask(text); think = false;
   bub.textContent = a === null ? 'ต่อสัญญาณไม่ได้ค่ะ เช็กอินเทอร์เน็ตแล้วลองใหม่นะคะ 🐷' : (a || 'ขอโทษค่ะ หมูหยองไม่ได้ยินคำตอบ ลองใหม่นะคะ');
   bub.scrollTop = 0; say(bub.textContent); }
@@ -137,13 +179,13 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'chat') mo
 $('x').onclick = () => moo.closeChat();
 $('snd').onclick = () => { soundOn = !soundOn; $('snd').textContent = soundOn ? '🔊' : '🔇'; if (!soundOn) speechSynthesis.cancel(); moo.setSound(soundOn); };
 // ไมค์: ใช้ "การป้อนตามคำบอก" ของ Mac (ภาษาไทยได้ ไม่เสียเงิน) พูดใส่ช่องพิมพ์ได้เลย
-$('mic').onclick = () => { speechSynthesis.cancel(); q.focus();
+$('mic').onclick = () => { speechSynthesis.cancel(); q.focus(); asked = true;
   bub.textContent = '🎤 วิธีพูดถามหมูหยอง\n\n1) คลิกช่องพิมพ์ด้านล่าง (หมูหยองคลิกให้แล้วค่ะ)\n2) กดปุ่มไมค์ 🎤 บนคีย์บอร์ด (ปุ่ม F5) หรือกดปุ่ม 🌐 / fn สองครั้งเร็วๆ\n3) พูดภาษาไทยได้เลย คำพูดจะกลายเป็นตัวหนังสือ\n4) พูดจบ กด Enter ส่งคำถามค่ะ\n\nถ้ากดแล้วไม่มีอะไรขึ้น: เปิด ตั้งค่าระบบ > คีย์บอร์ด > การป้อนตามคำบอก ให้เปิดไว้ และเลือกภาษาไทยนะคะ'; };
 
 moo.on('init', v => { if (v.styles) { STYLES = v.styles; buildStyles(); } applyStyle(v.style); soundOn = v.sound !== false; $('snd').textContent = soundOn ? '🔊' : '🔇'; });
 moo.on('walk', v => { walking = v; });
 moo.on('mode', setMode);
 moo.on('style', k => applyStyle(k));
-if (!window.moo) { applyStyle('pink'); if (location.hash === '#chat') setMode('chat'); if (location.hash === '#walk') walking = 1; }
+if (!window.moo) { applyStyle(location.search.slice(1) || 'boy'); if (location.hash === '#chat') setMode('chat'); if (location.hash === '#walk') walking = 1; }
 })();
 </script></body></html>

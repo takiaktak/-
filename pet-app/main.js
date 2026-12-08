@@ -7,19 +7,21 @@ const path = require('path');
 const fs = require('fs');
 
 const RELAY = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
-const PET = { w: 200, h: 210 };
+const PET = { w: 160, h: 168 };   // เล็กลง 20% จากเดิม 200×210
+const RANGE = 45;                  // เดินห่างจากจุดตั้งต้นได้ข้างละ 45 จุด (รวมไป-กลับไม่เกิน ~1 นิ้ว)
 const CHAT = { w: 380, h: 600 };
-const STYLES = { pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
+const STYLES = { boy: '👦 พ่อหนุ่มหัวหยอง', pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
 
 let win, tray;
 let mode = 'pet';            // pet | chat
 let pos = null;              // {x,y} มุมซ้ายบนของหน้าต่างโหมดหมู
+let homeX = null;            // จุดตั้งต้นที่เดินไปมารอบๆ
 let vx = 0, idleUntil = 0, walkUntil = 0, dragging = false;
 
 // ---------- ตั้งค่าที่จำไว้ ----------
 const cfgFile = () => path.join(app.getPath('userData'), 'settings.json');
-let cfg = { walk: true, style: 'pink', sound: true };
-function loadCfg() { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch (e) {} }
+let cfg = { walk: true, style: 'boy', sound: true, v: 2 };
+function loadCfg() { try { const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); if (!o.v) { o.style = 'boy'; o.v = 2; delete o.pos; } cfg = { ...cfg, ...o }; } catch (e) {} }
 function saveCfg() { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) {} }
 
 function area() { return screen.getDisplayNearestPoint(pos ? { x: pos.x + PET.w / 2, y: pos.y + PET.h / 2 } : screen.getCursorScreenPoint()).workArea; }
@@ -54,14 +56,15 @@ function tick() {
   const now = Date.now();
   if (!cfg.walk) { if (vx) { vx = 0; send('walk', 0); } return; }
   if (vx === 0 && now > idleUntil) {            // เริ่มเดิน
-    vx = (Math.random() < .5 ? -1 : 1) * (1.2 + Math.random() * .8);
-    walkUntil = now + 3000 + Math.random() * 7000; send('walk', vx);
+    if (homeX === null) homeX = pos.x;
+    vx = (pos.x > homeX + RANGE / 2 ? -1 : pos.x < homeX - RANGE / 2 ? 1 : (Math.random() < .5 ? -1 : 1)) * (.5 + Math.random() * .3);
+    walkUntil = now + 1500 + Math.random() * 2500; send('walk', vx);
   } else if (vx !== 0 && now > walkUntil) {     // หยุดพัก
     vx = 0; idleUntil = now + 4000 + Math.random() * 9000; send('walk', 0);
   }
   if (vx !== 0) {
     const a = area(); pos.x += vx;
-    if (pos.x < a.x - 30 || pos.x > a.x + a.width - PET.w + 30) { vx = -vx; send('walk', vx); clampPos(); }
+    if (pos.x < a.x - 30 || pos.x > a.x + a.width - PET.w + 30 || pos.x < homeX - RANGE || pos.x > homeX + RANGE) { pos.x = Math.min(Math.max(pos.x, homeX - RANGE), homeX + RANGE); vx = -vx; send('walk', vx); clampPos(); }
     win.setPosition(Math.round(pos.x), Math.round(pos.y));
   }
 }
@@ -93,7 +96,7 @@ function openChat() { if (!win) create(); win.show(); if (mode !== 'chat') setMo
 ipcMain.on('hover', (_e, over) => { if (win && mode === 'pet' && !dragging) win.setIgnoreMouseEvents(!over, { forward: true }); });
 ipcMain.on('drag-start', () => { dragging = true; vx = 0; send('walk', 0); });
 ipcMain.on('drag-move', (_e, d) => { if (!win || mode !== 'pet') return; pos.x += d.dx; pos.y += d.dy; win.setPosition(Math.round(pos.x), Math.round(pos.y)); });
-ipcMain.on('drag-end', () => { dragging = false; clampPos(); if (win) win.setPosition(pos.x, pos.y); cfg.pos = { ...pos }; saveCfg(); idleUntil = Date.now() + 5000; });
+ipcMain.on('drag-end', () => { dragging = false; clampPos(); homeX = pos.x; if (win) win.setPosition(pos.x, pos.y); cfg.pos = { ...pos }; saveCfg(); idleUntil = Date.now() + 5000; });
 ipcMain.on('open-chat', openChat);
 ipcMain.on('close-chat', () => setMode('pet'));
 ipcMain.on('set-style', (_e, k) => { if (STYLES[k]) { cfg.style = k; saveCfg(); buildTray(); } });
@@ -118,9 +121,9 @@ function buildTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'คุยกับหมูหยอง  (⌘⇧Y)', click: openChat },
     { label: 'ให้หมูหยองเดินเล่น', type: 'checkbox', checked: cfg.walk, click: i => { cfg.walk = i.checked; saveCfg(); } },
-    { label: 'ชุดของหมูหยอง', submenu: Object.entries(STYLES).map(([k, n]) => ({ label: n, type: 'radio', checked: cfg.style === k, click: () => { cfg.style = k; saveCfg(); send('style', k); } })) },
+    { label: 'เลือกตุ๊กตา / ชุด', submenu: Object.entries(STYLES).map(([k, n]) => ({ label: n, type: 'radio', checked: cfg.style === k, click: () => { cfg.style = k; saveCfg(); send('style', k); } })) },
     { label: win && win.isVisible() ? 'ซ่อนหมูหยอง' : 'แสดงหมูหยอง', click: () => { if (!win) create(); else if (win.isVisible()) win.hide(); else win.showInactive(); buildTray(); } },
-    { label: 'เรียกหมูหยองกลับมาที่มุมจอ', click: () => { const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; cfg.pos = { ...pos }; saveCfg(); setMode('pet'); if (win) win.showInactive(); } },
+    { label: 'เรียกหมูหยองกลับมาที่มุมจอ', click: () => { const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; cfg.pos = { ...pos }; homeX = pos.x; saveCfg(); setMode('pet'); if (win) win.showInactive(); } },
     { type: 'separator' },
     { label: 'เปิดหมูหยองทุกครั้งที่เปิดเครื่อง', type: 'checkbox', checked: login, click: i => { app.setLoginItemSettings({ openAtLogin: i.checked }); } },
     { label: 'ออกจากหมูหยอง', click: () => app.quit() }
@@ -136,7 +139,7 @@ app.whenReady().then(() => {
   try { const ti = trayIcon(); tray = new Tray(ti); if (ti.isEmpty()) tray.setTitle('🐷'); tray.setToolTip('หมูหยอง'); buildTray(); } catch (e) {}
   try { globalShortcut.register('CommandOrControl+Shift+Y', () => { if (mode === 'chat' && win && win.isFocused()) setMode('pet'); else openChat(); }); } catch (e) {}
   setInterval(tick, 33);
-  screen.on('display-removed', () => { pos = null; const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; setMode(mode); });
+  screen.on('display-removed', () => { pos = null; const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; homeX = pos.x; setMode(mode); });
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
