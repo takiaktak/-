@@ -110,14 +110,15 @@ const PH = 1.95, pPlane = new THREE.Mesh(new THREE.PlaneGeometry(PH * (window.PH
 if (window.PHOTO_HEAD) loadTex(window.PHOTO_HEAD, t => { pMat.map = t; pMat.needsUpdate = true; });
 // แบบรูปตัดจริง: รูปทั้งตัวแบบตุ๊กตากระดาษ
 const standee = new THREE.Group(); root.add(standee); standee.visible = false;
+standee.scale.setScalar(.82);
 const stMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .4, side: THREE.DoubleSide });
-const SH = 3.0, SW = SH * 346 / 640, HIP = .62, px = v => (v - 173) / 640 * SH;
+const SH = 3.0, SW = SH * 346 / 640, HIP = 1.5, LEG = 1.9, px = v => (v - 173) / 640 * SH;
 const stPlane = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), stMat); stPlane.position.y = HIP + SH / 2 - .02; standee.add(stPlane);
 // ขาที่ต่อเพิ่ม: กางเกงสูทสีกรมท่า + รองเท้าหนังดำ ก้าวเดินได้
 const pantM = new THREE.MeshStandardMaterial({ color: 0x0e1a36, roughness: .85 }), stLegs = [];
 for (const cx of [105, 222]) { const lg = new THREE.Group(); lg.position.set(px(cx), HIP + .12, -.06); standee.add(lg); stLegs.push(lg);
-  const pant = mk(new THREE.CylinderGeometry(.23, .19, .8, 20), pantM, 0, -.38, 0); pant.scale.z = .75; lg.add(pant);
-  const sh = mk(new THREE.SphereGeometry(.2, 18, 12), shoe, 0, -.82, .1); sh.scale.set(1.05, .55, 1.6); lg.add(sh); }
+  const pant = mk(new THREE.CylinderGeometry(.28, .24, LEG, 20), pantM, 0, -LEG / 2 + .08, 0); pant.scale.z = .75; lg.add(pant);
+  const sh = mk(new THREE.SphereGeometry(.24, 18, 12), shoe, 0, -LEG + .04, .12); sh.scale.set(1.05, .55, 1.6); lg.add(sh); }
 if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.needsUpdate = true; });
 boy.visible = false;
 let STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
@@ -180,7 +181,7 @@ R.setAnimationLoop(() => {
   act.arms.forEach((a, i) => { const sx = i ? 1 : -1; a.rotation.x = walking ? -step * .5 * (i ? -1 : 1) : (speaking && i ? -.4 + Math.sin(t * 6) * .25 : 0); a.rotation.z = sx * (.18 + (jump > 0 || isDrag ? .9 : 0) + (think && !i ? .2 : 0)); });
   act.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 3 + i) * .12 + (jump > 0 || walking ? -.3 : 0); });
   if (act.tail) { act.tail.rotation.z = Math.sin(t * (walking ? 12 : 6)) * .5; act.tail.rotation.y = Math.sin(t * 4) * .3; }
-  shadow.scale.setScalar((1 - Math.min(.5, (j + dangle * .3) * .4)) * (act === A.pig ? 1 : .7));
+  shadow.scale.setScalar((1 - Math.min(.5, (j + dangle * .3) * .4)) * (act === A.pig ? 1 : act.flat ? .5 : .7));
   nextBlink -= dt; if (nextBlink < 0) { blink = 1; nextBlink = 2 + Math.random() * 3; } blink = Math.max(0, blink - dt * 7); act.eyes.forEach(e => e.scale.y = Math.max(.1, 1 - Math.sin(blink * Math.PI)));
   if (act.mouth) act.mouth.scale.y = speaking ? .1 + Math.abs(Math.sin(t * 10)) * .9 : (jump > 0 || isDrag ? .6 : .1);
   if (act === A.boyface) pHead.rotation.y = -g.rotation.y;
