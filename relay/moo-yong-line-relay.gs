@@ -518,7 +518,8 @@ var HOW_TO = '🐷 หมูหยอง สนอง Need ที่ปรึก
   '• ส่งคลิปเสียงได้ (ไม่เกิน 1 นาที)\n' +
   '• เรียนรู้: พิมพ์ "ความรู้" 📚 ' + LEARN_URL + '\n' +
   '(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)';
-var HOW_TO_GROUP = HOW_TO + '\n\n👥 ในกลุ่ม: แท็ก @หมูหยอง สนอง Need หรือพูดคลิปเสียงขึ้นต้น "หมูหยอง ..." แล้วถามต่อได้ 3 นาทีโดยไม่ต้องแท็กซ้ำ ไม่แท็ก = เงียบ';
+var HOW_TO_GROUP = HOW_TO + '\n\n👥 ในกลุ่ม: ไม่ต้องแท็กก็ได้ หมูหยองจะตอบเองเมื่อถามเรื่องหุ้น/ลงทุน (เช่น "PTT น่าซื้อไหม") หรือเรียกชื่อ "หมูหยอง ..." คุยเล่นกันเองหมูหยองจะเงียบ\n' +
+  '• ให้หมูหยองเงียบ (ตอบเฉพาะตอนแท็ก): พิมพ์ "หมูหยองเงียบ"\n• ให้กลับมาตอบเอง: พิมพ์ "หมูหยองตอบเอง"';
 var LEARN_MSG = '📚 ห้องเรียนหมูหยอง 10 บท บทละ 1–2 นาที + คลิปสอน\n' + LEARN_URL;
 var MOO_PERSONA =
   'คุณคือ "หมูหยอง สนอง Need" (เรียกตัวเองว่าหมูหยอง) ที่ปรึกษาหุ้นน่ารัก พูดไทยเป็นกันเอง ลงท้าย "ครับ" อบอุ่นขี้เล่นนิดๆ ' +
@@ -551,11 +552,26 @@ function handleLineEvents_(payload) {
     var m = ev.message || {};
     var tagged = inGroup && mentionsMe_(m);
     var follow = inGroup && !tagged && followActive_(ev.source, uid);   // คุยต่อเนื่อง 3 นาทีหลังหมูหยองตอบคนนี้
+    var free = false;                                                    // กลุ่ม: ตอบเองโดยไม่ต้องแท็ก (เฉพาะเรื่องลงทุน/เรียกชื่อ)
+    if (inGroup && m.type === 'text') {
+      var gcmd = String(m.text || '').replace(/@\s*หมูหยอง\s*(สนอง\s*need)?/ig, '').replace(/\s+/g, '');
+      if (/^หมูหยอง(เงียบ|หยุดตอบ|พักก่อน)$/.test(gcmd) || /^(เงียบ|หยุดตอบ)$/.test(gcmd) && tagged) {
+        setGroupFree_(ev.source, false);
+        replyLine_(ev.replyToken, ['รับทราบครับ 🤐 ต่อจากนี้หมูหยองจะตอบเฉพาะตอนแท็ก @หมูหยอง ครับ\nอยากให้ตอบเองอีก พิมพ์ "หมูหยองตอบเอง" ได้เลยครับ']);
+        return;
+      }
+      if (/^หมูหยอง(ตอบเอง|ตอบอิสระ|กลับมา|ตื่น)$/.test(gcmd) || /^(ตอบเอง|ตอบอิสระ)$/.test(gcmd) && tagged) {
+        setGroupFree_(ev.source, true);
+        replyLine_(ev.replyToken, ['หมูหยองกลับมาแล้วครับ 🐷✨ ถามเรื่องหุ้น/ลงทุนได้เลยไม่ต้องแท็ก (คุยเล่นกันเองหมูหยองจะเงียบครับ)']);
+        return;
+      }
+      free = !tagged && !follow && groupFreeOn_(ev.source) && looksLikeInvestQ_(m.text) && groupFreeQuotaOk_(ev.source);
+    }
     if (st === 'user') {
       prof = lineProfile_(uid);                                        // แชท 1:1 → ต้องเป็นเพื่อนหมูหยอง
       if (!prof) return;
     } else if (inGroup) {
-      if (!tagged && !follow && m.type !== 'audio') return;            // กลุ่ม: ตอบเมื่อแท็ก / คุยต่อเนื่อง / พูดชื่อหมูหยองในคลิปเสียง
+      if (!tagged && !follow && !free && m.type !== 'audio') return;   // กลุ่ม: ตอบเมื่อแท็ก / คุยต่อเนื่อง / ถามเรื่องลงทุน / พูดชื่อหมูหยองในคลิปเสียง
     } else return;
     var q = '', viaVoice = false;
     if (m.type === 'audio') {
@@ -570,7 +586,7 @@ function handleLineEvents_(payload) {
       viaVoice = true;
       q = tr.replace(/หมู\s*หยอง\s*(สนอง\s*need|สนองนีด)?/ig, '').trim() || tr;
     } else if (m.type === 'text') {
-      q = stripMention_(m).slice(0, 1000);
+      q = stripMention_(m).replace(/^หมู\s*หยอง\s*(สนอง\s*need|สนองนีด)?[\s,:!～~]*(ครับ|คับ|ค่ะ|คะ|จ๋า|จ้า)?[\s,:!]*/i, '').slice(0, 1000);
     } else {
       if (st === 'user') replyLine_(ev.replyToken, ['หมูหยองอ่านได้ข้อความตัวอักษรกับข้อความเสียงนะครับ 🐷 พิมพ์หรือพูดชื่อหุ้นมาได้เลยครับ']);
       return;
@@ -598,8 +614,49 @@ function handleLineEvents_(payload) {
     catch (err) { console.error(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
     if (viaVoice) ans = '🎤 ได้ยินว่า "' + q + '"\n\n' + ans;
     replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
-    if (inGroup) markFollow_(ev.source, uid);
+    if (inGroup && !free) markFollow_(ev.source, uid);               // ตอบเองแบบไม่แท็ก ไม่เปิดช่วงคุยต่อ (กันตอบคุยเล่นแล้วเปลืองงบ)
     try { logChat_(prof.displayName + (viaVoice ? ' 🎤' : ''), q, ans); } catch (err2) { console.error(err2); }
+  });
+}
+
+// 👥 กลุ่ม: โหมดตอบเองไม่ต้องแท็ก (ค่าเริ่มต้นเปิด) ปิดทั้งระบบได้ด้วย Script property GROUP_FREE_MODE = off
+function groupFreeKey_(src) { return 'GFREE_' + (src.groupId || src.roomId || ''); }
+function groupFreeOn_(src) {
+  if (String(prop_('GROUP_FREE_MODE', 'on')).toLowerCase() === 'off') return false;
+  return PropertiesService.getScriptProperties().getProperty(groupFreeKey_(src)) !== 'off';
+}
+function setGroupFree_(src, on) {
+  var p = PropertiesService.getScriptProperties();
+  if (on) p.deleteProperty(groupFreeKey_(src)); else p.setProperty(groupFreeKey_(src), 'off');
+}
+// เพดานจำนวนครั้งที่ตอบเองโดยไม่แท็ก ต่อกลุ่มต่อวัน (ค่าเริ่มต้น 30) กันงบ Gemini บาน
+function groupFreeQuotaOk_(src) {
+  var limit = Number(prop_('GROUP_FREE_DAILY_LIMIT', '30'));
+  var key = 'GFQ_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd') + '_' + (src.groupId || src.roomId || '');
+  var c = CacheService.getScriptCache(), n = Number(c.get(key) || '0');
+  if (n >= limit) return false;
+  c.put(key, String(n + 1), 21600);
+  return true;
+}
+// ตัวกรองฟรี (ไม่ใช้ AI): ข้อความนี้เป็นคำถามเรื่องหุ้น/ลงทุน หรือเรียกหมูหยองไหม คุยเล่นทั่วไป = false
+var INVEST_WORDS = /หุ้น|กองทุน|คริปโต|บิทคอย|บิตคอย|ทองคำ|ราคาทอง|ทอง\s*(ขึ้น|ลง|วันนี้|เป็นไง|น่า)|ดัชนี|เซ็ท|set\s*50|set\s*index|ปันผล|ลงทุน|เทรด|เทรนด์|แนวรับ|แนวต้าน|ติดดอย|ดอย|ตัดขาดทุน|cut\s*loss|stop\s*loss|ทำกำไร|ไล่ราคา|ช้อน|ถัวเฉลี่ย|dca|rsi|ema|macd|fibo|ฟีโบ|แท่งเทียน|วอลุ่ม|volume|ค่าเงิน|ดอลลาร์|บาทแข็ง|บาทอ่อน|เฟด|fed|ดอกเบี้ย|ตลาดหุ้น|ราคาหุ้น|pe\b|p\/e|งบการเงิน|ไตรมาส|ipo/i;
+var ASK_WORDS = /\?|ไหม|มั้ย|มั๊ย|มัย|ป่ะ|ปะ|เปล่า|ยังไง|อย่างไร|อะไร|เท่าไร|เท่าไหร่|กี่|ดีกว่า|ดีมั้ย|น่าซื้อ|น่าเข้า|น่าขาย|น่าสนใจ|ควร|ช่วยดู|ขอดู|วิเคราะห์|เป็นไง|ไปต่อ|จะขึ้น|จะลง|ขึ้นไหม|ลงไหม|ถึงไหน|เข้าได้|ขายได้|ซื้อได้|ถือต่อ/;
+var NOT_TICKER = /^(OK|OKAY|LOL|555+|THX|TY|NO|YES|HI|HELLO|BYE|GM|GN|LINE|LIKE|WOW|OMG|BTW|ASAP|FYI|TV|PC|CEO|AI|DM|IG|FB|YT|GG|EZ|NP|OMW|IDK|IMO|PM|AM|KK|JA|NA|LA|AF|SO|IT|IS|THE|AND|OR|VS|BUY|SELL)$/i;
+function looksLikeInvestQ_(text) {
+  var t = String(text || '').trim();
+  if (!t || t.length > 300) return false;
+  if (/^หมู\s*หยอง/.test(t)) return true;                             // เรียกชื่อขึ้นต้น = ตั้งใจถามหมูหยอง
+  if (/^[A-Za-z][A-Za-z0-9.\-]{1,9}$/.test(t) && !NOT_TICKER.test(t)) return true;   // พิมพ์ชื่อหุ้นเปล่าๆ เช่น PTT
+  var hasTicker = (t.match(/\b[A-Z][A-Z0-9]{1,6}(\.BK)?\b/g) || []).some(function (x) { return !NOT_TICKER.test(x); });
+  var ask = ASK_WORDS.test(t);
+  if (hasTicker && (ask || t.length <= 25)) return true;               // เช่น "NVDA น่าซื้อมั้ย", "KBANK ไปต่อ"
+  if (INVEST_WORDS.test(t) && ask) return true;                       // เช่น "ทองวันนี้ขึ้นไหม", "RSI คืออะไร"
+  return false;
+}
+function testGroupFilter() {
+  ['PTT', 'NVDA น่าซื้อมั้ย', 'หมูหยอง ทองเป็นไงบ้าง', 'RSI คืออะไร', 'หุ้นวันนี้แดงทั้งกระดานเลย',
+   'ทองเป็นไง', 'ไปทองหล่อกันไหม', 'กินข้าวยัง', 'OK', 'เย็นนี้ไปไหนกัน?', '555 ขำมาก', 'KBANK ถือต่อดีไหม', 'ซื้อข้าวมาฝากหน่อย'].forEach(function (x) {
+    console.log((looksLikeInvestQ_(x) ? '✅ ตอบ   ' : '🤐 เงียบ ') + x);
   });
 }
 
