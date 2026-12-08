@@ -110,11 +110,23 @@ const PH = 1.95, pPlane = new THREE.Mesh(new THREE.PlaneGeometry(PH * (window.PH
 if (window.PHOTO_HEAD) loadTex(window.PHOTO_HEAD, t => { pMat.map = t; pMat.needsUpdate = true; });
 // แบบรูปตัดจริง: รูปทั้งตัวแบบตุ๊กตากระดาษ
 const standee = new THREE.Group(); root.add(standee); standee.visible = false;
-standee.scale.setScalar(.82);
-const stMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, emissive: 0xffffff, emissiveIntensity: .78, alphaTest: .5, roughness: .9, side: THREE.FrontSide });
+standee.scale.setScalar(.56);
+const stMat = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, emissive: 0xffffff, emissiveIntensity: .6, alphaTest: .5, roughness: .9, side: THREE.FrontSide });
 // ส่วนที่แสดงให้ทึบเต็มที่ ไม่ให้ขอบโปร่งแสงจนเห็นเป็นเส้นขาวรอบตัว
-const solidA = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0;'); }; };
+// หัวโยกแบบตุ๊กตาหัวโยก: หมุนเฉพาะส่วนหัว (เหนือคอเสื้อ) รอบจุดคอ ทำในการ์ดจอ
+const HU = { uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadCx: { value: 0 } };
+const HEAD_GLSL = `uniform vec4 uHead; uniform float uHeadCx;
+mat3 hRot(vec3 a) { float cx = cos(a.x), sx = sin(a.x), cy = cos(a.y), sy = sin(a.y), cz = cos(a.z), sz = sin(a.z);
+  return mat3(cy, 0., -sy, 0., 1., 0., sy, 0., cy) * mat3(1., 0., 0., 0., cx, sx, 0., -sx, cx) * mat3(cz, sz, 0., -sz, cz, 0., 0., 0., 1.); }
+float hW() { return smoothstep(uHead.x - .05, uHead.x + .45, position.y); }
+`;
+const solidA = m => { m.onBeforeCompile = sh => { Object.assign(sh.uniforms, HU);
+  sh.vertexShader = HEAD_GLSL + sh.vertexShader
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = hRot(uHead.yzw * hW()) * objectNormal;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec3 pv = vec3(uHeadCx, uHead.x, 0.); transformed = hRot(uHead.yzw * hW()) * (transformed - pv) + pv; }');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0;'); }; };
 solidA(stMat);
+const BIG = 5.6, BIG_ROW0 = 204, BIG_ROW1 = 216;   // หัวใหญ่กี่เท่า, ช่วงที่ค่อยๆ ขยาย (แถวในรูป)
 const SH = 3.0, SW = SH * 346 / 640, HIP = 1.5, LEG = 1.9, px = v => (v - 173) / 640 * SH;
 // ตัวจากรูป: ดันให้นูนเป็น 3 มิติตามรูปร่าง (ตรงกลางตัวหนา ขอบบาง) และมีด้านหลังสีเข้ม
 const GX = 115, GY = 213, stGeo = new THREE.PlaneGeometry(SW, SH, GX, GY);
@@ -124,7 +136,19 @@ const stBack = new THREE.Mesh(stGeo.clone(), backMat); stBack.position.copy(stPl
 if (window.PHOTO_DEPTH) { const im = new Image(); im.onload = () => {
   const c = document.createElement('canvas'); c.width = GX + 1; c.height = GY + 1; const x = c.getContext('2d'); x.drawImage(im, 0, 0, GX + 1, GY + 1);
   const d = x.getImageData(0, 0, GX + 1, GY + 1).data, pf = stGeo.attributes.position, pb = stBack.geometry.attributes.position, D = .42;
-  for (let i = 0; i < pf.count; i++) { const v = d[i * 4] / 255, z = D * v; pf.setZ(i, z); pb.setZ(i, -z * .85); }
+  // หัวกลมแบบสามมิติ: นูนเป็นทรงไข่ + จมูก แก้ม ให้หน้ามีมิติเวลาหัน
+  const hcx = px(166), hcy = SH / 2 - 108 / 640 * SH, hrx = 88 / 640 * SH, hry = 104 / 640 * SH, nY = SH / 2 - 148 / 640 * SH, chY = SH / 2 - 160 / 640 * SH;
+  const bulge = (x, y) => { const e = 1 - ((x - hcx) / hrx) ** 2 - ((y - hcy) / hry) ** 2; if (e <= 0) return 0;
+    const g = (ax, ay, s) => Math.exp(-(((x - ax) ** 2 + (y - ay) ** 2) / (s * s)));
+    return .3 * Math.sqrt(e) + .05 * g(hcx, nY, .045) + .02 * g(hcx - .13, chY, .07) + .02 * g(hcx + .13, chY, .07); };
+  for (let i = 0; i < pf.count; i++) { const v = d[i * 4] / 255, z = D * v, b = bulge(pf.getX(i), pf.getY(i)); pf.setZ(i, Math.max(z, z * .4 + b)); pb.setZ(i, -Math.max(z * .85, z * .3 + b * 1.1)); }
+  // หัวโต: ขยายส่วนหัวจากรูปเดียวกัน ค่อยๆ ขยายตั้งแต่ปกเสื้อขึ้นไป จะได้ไม่มีรอยต่อ ใบหน้าเต็มเหมือนรูป
+  const rowY = r => SH / 2 - r / 640 * SH, yTop = rowY(BIG_ROW0), yBot = rowY(BIG_ROW1), cx = px(166);
+  const xTop = rowY(BIG_ROW0), xBot = rowY(BIG_ROW0 + 9), smX = y => { const t = Math.min(1, Math.max(0, (y - xBot) / (xTop - xBot))); return t * t * (3 - 2 * t); };   // คอเล็ก ไม่ให้ปกเสื้อบานเป็นวง
+  const sm = y => { const t = Math.min(1, Math.max(0, (y - yBot) / (yTop - yBot))); return t * t * (3 - 2 * t); };
+  for (const P of [pf, pb]) for (let i = 0; i < P.count; i++) { const y = P.getY(i), sc = 1 + (BIG - 1) * sm(y), sx = 1 + (BIG - 1) * smX(y);
+    P.setXYZ(i, cx + (P.getX(i) - cx) * sx, yBot + (y - yBot) * sc + (y < yBot ? 0 : 0), P.getZ(i) * (1 + (sc - 1) * .62)); }
+  HU.uHeadCx.value = cx; HU.uHead.value.x = yBot + (yTop - yBot) * .35;
   pf.needsUpdate = pb.needsUpdate = true; stGeo.computeVertexNormals(); stBack.geometry.computeVertexNormals(); }; im.src = window.PHOTO_DEPTH; }
 // รองเท้าคัทชูหนังดำเงา: หัวมน ตัวรองเท้า พื้นรองเท้า และส้น
 const leather = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: .18, metalness: .25 }), soleM = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: .8 });
@@ -150,6 +174,7 @@ for (const cx of [108, 219]) { const lg = new THREE.Group(); lg.position.set(px(
   const sh = mk(new THREE.CylinderGeometry(.2, .16, SHIN + .02, 24), pantM, 0, -SHIN / 2, 0); sh.scale.z = .8; knee.add(sh);
   const ankle = new THREE.Group(); ankle.position.y = -SHIN; knee.add(ankle); lg.userData.ankle = ankle;
   ankle.add(dressShoe(-.02)); }
+const stHead = new THREE.Group();
 if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.emissiveMap = t; backMat.map = t; stMat.needsUpdate = backMat.needsUpdate = true; });
 boy.visible = false;
 let STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
@@ -164,13 +189,13 @@ const GREET_PIG = bub.textContent, GREET_BOY = 'สวัสดีครับ �
 function applyStyle(k, save) { const t = STY[k] || STY.boy; style = STY[k] ? k : 'boy'; act = A[t.act || 'pig']; pig.visible = act === A.pig; boy.visible = act === A.boy || act === A.boyface; standee.visible = act === A.photo; bHead.visible = act === A.boy; pHead.visible = act === A.boyface; pink.color.setHex(t.body); dpink.color.setHex(t.dark); pink.metalness = dpink.metalness = t.metal ? .85 : 0; pink.roughness = dpink.roughness = t.metal ? .3 : .55;
   hat.visible = hatKnob.visible = !!t.hat; hatMat.color.setHex(t.hatc || 0xffd166); suit.visible = !!t.suit; glasses.visible = !!t.gl; wiz.visible = !!t.wiz; antenna.visible = !!t.ant; jump = 1;
   if (!asked) bub.textContent = t.isBoy ? GREET_BOY : GREET_PIG;
-  document.querySelectorAll('#styles button').forEach(b => b.classList.toggle('sel', b.dataset.k === style)); if (save) moo.setStyle(style); }
+  document.querySelectorAll('#styles button').forEach(b => b.classList.toggle('sel', b.dataset.k === style)); if (save) moo.setStyle(style); camLift = act === A.photo ? .7 : 0; resize(); }
 function buildStyles() { const sb = $('styles'); sb.innerHTML = ''; Object.entries(STYLES).forEach(([k, n]) => { const b = document.createElement('button'); b.textContent = n; b.dataset.k = k; b.onclick = () => applyStyle(k, true); sb.appendChild(b); }); }
 buildStyles();
 
 // ---------- กล้อง/ขนาด ----------
-let mode = 'pet';
-function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.position.set(0, 2.4, 11.5); cam.lookAt(0, 1.6, 0); cam.updateProjectionMatrix(); }
+let mode = 'pet'; var camLift = 0;
+function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; const lift = typeof camLift === 'number' ? camLift : 0; cam.position.set(0, 2.4 + lift, 11.5); cam.lookAt(0, 1.6 + lift, 0); cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(cv); resize();
 function setMode(m) { mode = m; document.body.classList.toggle('chat', m === 'chat'); if (m === 'chat') { targetYaw = 0; setTimeout(() => $('q').focus(), 60); } else { speechSynthesis.cancel(); } resize(); wake(1000); }
 
@@ -196,11 +221,11 @@ cv.addEventListener('pointerup', e => { if (!press) return; const p = press; pre
 // ---------- ท่าทาง ----------
 const A = { pig: { g: pig, head, legs, eyes, mouth, ears, tail, arms: [], ms: .12 }, boy: { g: boy, head: bHead, legs: bLegs, eyes: bEyes, mouth: bMouth, ears: [], tail: null, arms: bArms, ms: .1 },
   boyface: { g: boy, head: pHead, legs: bLegs, eyes: [], mouth: null, ears: [], tail: null, arms: bArms },
-  photo: { g: standee, head: new THREE.Group(), legs: stLegs, step: true, eyes: [], mouth: null, ears: [], tail: null, arms: [], flat: true } };
+  photo: { g: standee, head: stHead, legs: stLegs, step: true, eyes: [], mouth: null, ears: [], tail: null, arms: [], flat: true } };
 let act = A.boy;
 let wv = 0, gait = 0, walking = 0, speaking = false, think = false, jump = 0, blink = 0, nextBlink = 2, yaw = 0, targetYaw = 0, dangle = 0;
 const clock = new THREE.Clock();
-let lastFrame = 0, aliveUntil = 0, looping = false;
+let lastFrame = 0, aliveUntil = 0, looping = false; const ha = [0, 0, 0], hv = [0, 0, 0];
 // ประหยัดแบต: ขยับ/คุย = วาดเต็มที่, ยืนนิ่ง = หยุดวาดเลย (ภาพค้างไว้) แล้วขยับตัวหายใจสั้นๆ ทุก 8-15 วิ
 const isBusy = () => walking || Math.abs(wv) > .02 || speaking || think || jump > 0 || press || mode === 'chat' || dangle > .01;
 function wake(ms) { aliveUntil = Math.max(aliveUntil, performance.now() + (ms || 0)); if (!looping && !document.hidden) { looping = true; clock.getDelta(); R.setAnimationLoop(frame); } }
@@ -242,6 +267,12 @@ function frame(now) {
   nextBlink -= dt; if (nextBlink < 0) { blink = 1; nextBlink = 2 + Math.random() * 3; } blink = Math.max(0, blink - dt * 7); act.eyes.forEach(e => e.scale.y = Math.max(.1, 1 - Math.sin(blink * Math.PI)));
   if (act.mouth) act.mouth.scale.y = speaking ? .1 + Math.abs(Math.sin(t * 10)) * .9 : (jump > 0 || isDrag ? .6 : .1);
   if (act === A.boyface) pHead.rotation.y = -g.rotation.y;
+  if (act === A.photo) {   // หัวโยก: สปริงตามจังหวะก้าว, หันหน้าหาเรา, พยักหน้าตอนพูด, เอียงตอนคิด
+    const tg = [ (speaking ? Math.sin(t * 8) * .07 : Math.sin(t * 1.1) * .03) + Math.abs(Math.cos(gait)) * .05 * amt - j * .15,
+                 -yaw * .55 + Math.sin(t * .37) * .18 * (1 - amt) + (think ? Math.sin(t * 2) * .25 : 0),
+                 Math.sin(gait) * .07 * amt + (think ? .14 : 0) + Math.sin(t * .8) * .03 ];
+    for (let k = 0; k < 3; k++) { hv[k] += ((tg[k] - ha[k]) * 70 - hv[k] * 7) * dt; ha[k] += hv[k] * dt; }
+    HU.uHead.value.y = ha[0]; HU.uHead.value.z = ha[1]; HU.uHead.value.w = ha[2]; }
   if (act === A.boy) smile.visible = !speaking && !(jump > 0 || isDrag);
   R.render(S, cam);
 }
