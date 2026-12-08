@@ -633,9 +633,19 @@ function handleLineEvents_(payload) {
     if (!prof) return;
     var pasted = q.length > 200 || (q.match(/\n/g) || []).length >= 3;   // 📋 ข้อความที่คัดลอกมาวาง → วิเคราะห์ต่อ ไม่ตีความเป็นคำสั่ง
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
-    if (/^(ถามหมูหยอง|รายงานวันนี้|ปรึกษาพอร์ต|เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q) || /^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) ctxClear_(ev.source, uid);   // ริชเมนู/คำสั่งใหม่ = เริ่มบทสนทนาใหม่
+    if (/^(ถามหมูหยอง|รายงานวันนี้|ปรึกษาพอร์ต|ภาพรวมตลาด|หุ้นเด่นวันนี้|คำนวณไม้|วิธีใช้|เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q) || /^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) ctxClear_(ev.source, uid);   // ริชเมนู/คำสั่งใหม่ = เริ่มบทสนทนาใหม่
     if (/^(เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q)) { replyLine_(ev.replyToken, ['เริ่มเรื่องใหม่แล้วครับ 🐷 ถามมาได้เลยครับ']); return; }
     if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO]); return; }
+    if (/^ภาพรวมตลาด$/.test(q)) { replyLine_(ev.replyToken, [marketOverview_()]); return; }          // 🌏 ริชเมนู (ฟรี ไม่ใช้ AI)
+    if (/^หุ้นเด่นวันนี้$/.test(q)) { replyLine_(ev.replyToken, [topPicks_()]); return; }              // ⭐ ริชเมนู (ฟรี)
+    if (/^คำนวณไม้$/.test(q)) {                                                                      // 🧮 ริชเมนู: รอชื่อหุ้น 10 นาที
+      if (uid) CacheService.getScriptCache().put('CALC_' + ctxKey_(ev.source, uid), '1', 600);
+      replyLine_(ev.replyToken, ['🧮 คำนวณไม้ตามกฎหมูหยอง\nพิมพ์ชื่อหุ้นมาได้เลยครับ เช่น PTT หรือ NVDA\n(หรือพิมพ์ "คำนวณ PTT" เมื่อไหร่ก็ได้)\n\nกฎ: เสี่ยงไม่เกิน 1% ของพอร์ตต่อไม้ / จุดตัดขาดทุน 1.5×ATR / เป้า R:R 1:2 / ลงไม่เกิน 30% ต่อตัว']);
+      return;
+    }
+    var calcM = q.match(/^คำนวณ(?:ไม้)?\s*([A-Za-z][A-Za-z0-9.\-]{0,9})$/);
+    if (!calcM && uid && /^[A-Za-z][A-Za-z0-9.\-]{0,9}$/.test(q) && CacheService.getScriptCache().get('CALC_' + ctxKey_(ev.source, uid))) calcM = [q, q];
+    if (calcM) { if (uid) CacheService.getScriptCache().remove('CALC_' + ctxKey_(ev.source, uid)); replyLine_(ev.replyToken, [calcPosition_(calcM[1])]); return; }
     if (/^ปรึกษาพอร์ต$/.test(q)) {                                  // 💼 ริชเมนู: เริ่มปรึกษาพอร์ตใหม่ (ฟรี ไม่ใช้ AI จนกว่าจะส่งรูป/รายการหุ้น)
       if (uid) CacheService.getScriptCache().put(imgKey_(ev.source, uid) + '_ASK', 'ปรึกษาพอร์ต: วิเคราะห์พอร์ตนี้แล้วเสนอแผนแก้พอร์ตแบบหมอพอร์ต 4 กล่อง', 900);
       replyLine_(ev.replyToken, ['💼 ปรึกษาพอร์ตกับหมูหยองครับ\n1) แคปหน้าพอร์ตจากแอปโบรกเกอร์ ส่งมาได้สูงสุด 5 รูป (ครอปเลขบัญชีออกก่อนนะครับ)\n2) หรือพิมพ์รายการหุ้นมาก็ได้ เช่น\nPTT 30% ทุน 35 ตอนนี้ 33\nKBANK 20% ทุน 140 ตอนนี้ 150\n\nหมูหยองจะแยกตัวที่ควรถือ ควรรอ และควรตัด พร้อมแผนแก้พอร์ตให้ครับ 🐷']);
@@ -1241,6 +1251,79 @@ function setupRichMenu4() {
   if (u.getResponseCode() !== 200) { logErr_('อัปโหลดภาพไม่สำเร็จ ' + u.getResponseCode() + ' ' + u.getContentText()); return; }
   var d = UrlFetchApp.fetch('https://api.line.me/v2/bot/user/all/richmenu/' + id, { method: 'post', headers: H, muteHttpExceptions: true });
   console.log('ตั้งริชเมนู 4 ปุ่ม ' + d.getResponseCode() + ' id=' + id);
+  var old = props.getProperty('RICHMENU_ID');
+  if (d.getResponseCode() === 200 && old && old !== id) { var x = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu/' + old, { method: 'delete', headers: H, muteHttpExceptions: true }); console.log('ลบเมนูเก่า ' + x.getResponseCode()); }
+  props.setProperty('RICHMENU_ID', id);
+}
+
+
+/* ================= 🌏 ⭐ 🧮 ปุ่มริชเมนูแบบไม่ใช้ AI ================= */
+function quick_(ys) {
+  var o = ohlc_(ys, 'D'); if (!o || o.error || !o.bars || o.bars.length < 60) return null;
+  var b = o.bars, n = b.length, cl = b.map(function (x) { return x.c; });
+  var e50 = ema_(cl, 50)[n - 1], e200 = n >= 200 ? ema_(cl, 200)[n - 1] : NaN, last = cl[n - 1];
+  var atr = 0; for (var j = n - 14; j < n; j++) atr += Math.max(b[j].h - b[j].l, Math.abs(b[j].h - cl[j - 1]), Math.abs(b[j].l - cl[j - 1])); atr /= 14;
+  return { last: last, chg: (last / cl[n - 2] - 1) * 100, e50: e50, e200: e200, atr: atr, d: b[n - 1].d, cur: o.cur || '', ysym: o.ysym || ys };
+}
+function fmt_(x) { return x >= 1000 ? x.toLocaleString('en-US', { maximumFractionDigits: 0 }) : x >= 100 ? x.toFixed(1) : x.toFixed(2); }
+function marketOverview_() {
+  var c = CacheService.getScriptCache(), hit = c.get('MKT_OV'); if (hit) return hit;
+  var L = [['🇹🇭 SET', '^SET.BK'], ['🇺🇸 S&P500', '^GSPC'], ['💻 Nasdaq', '^NDX'], ['🥇 ทองคำ', 'GC=F'], ['₿ BTC', 'BTC-USD'], ['💵 ดอลลาร์/บาท', 'THB=X'], ['🛢 น้ำมัน', 'CL=F']];
+  var out = ['🌏 ภาพรวมตลาดตอนนี้'];
+  L.forEach(function (x) {
+    try {
+      var k = quick_(x[1]); if (!k) { out.push(x[0] + ': ดึงข้อมูลไม่ได้'); return; }
+      var tr = k.last > k.e50 && (isNaN(k.e200) || k.e50 > k.e200) ? '🟢 ขาขึ้น' : k.last < k.e50 && (isNaN(k.e200) || k.e50 < k.e200) ? '🔴 ขาลง' : '🟡 แกว่ง';
+      out.push(x[0] + ' ' + fmt_(k.last) + ' (' + (k.chg >= 0 ? '+' : '') + k.chg.toFixed(2) + '%) ' + tr);
+    } catch (e) { out.push(x[0] + ': ดึงข้อมูลไม่ได้'); }
+  });
+  out.push('\nขาขึ้น = ราคาเหนือเส้นเฉลี่ย 50 วัน และ 50 วันอยู่เหนือ 200 วัน\nข้อมูลราคาปิดล่าสุดจาก Yahoo (อาจช้า 15 นาที) ถามต่อได้ เช่น "ทองน่าซื้อไหม"');
+  var t = out.join('\n'); c.put('MKT_OV', t, 900); return t;
+}
+function topPicks_() {
+  var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/'); if (base.slice(-1) !== '/') base += '/';
+  try {
+    var ep = JSON.parse(UrlFetchApp.fetch(base + 'morning.json?t=' + Date.now()).getContentText());
+    var lines = String(ep.text || '').split('\n').filter(function (l) { return /⭐/.test(l); });
+    lines.sort(function (a, b) { return (b.match(/⭐/g) || []).length - (a.match(/⭐/g) || []).length; });
+    if (!lines.length) return '⭐ รายงานเช้าล่าสุด (' + ep.date + ') ยังไม่มีหุ้นติดดาวครับ 🐷';
+    return '⭐ หุ้นเด่นจากรายงานเช้า ' + ep.date + '\n' + lines.slice(0, 8).join('\n') + '\n\nดาวยิ่งเยอะยิ่งน่าสนใจ (สูงสุด 5) พิมพ์ชื่อหุ้นเพื่อดูกราฟ หรือกด 🧮 คำนวณไม้ก่อนซื้อครับ\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)';
+  } catch (e) { logErr_('topPicks ' + e); return 'ตอนนี้ดึงรายงานเช้าไม่ได้ครับ 🙏 ลองใหม่อีกสักครู่นะครับ'; }
+}
+function calcPosition_(sym) {
+  var ys = resolveSym_(sym); if (!ys) return 'หมูหยองหาหุ้น ' + sym + ' ไม่เจอครับ 🙏 ลองพิมพ์ชื่อย่อให้ถูก เช่น PTT, KBANK, NVDA';
+  var k = quick_(ys); if (!k) return 'ดึงกราฟ ' + ys + ' ไม่ได้ครับ 🙏 ลองใหม่อีกสักครู่';
+  var stop = k.last - 1.5 * k.atr, tgt = k.last + 3 * k.atr, riskPct = (k.last - stop) / k.last * 100;
+  var alloc = Math.min(30, 1 / (riskPct / 100));                                   // เสี่ยง 1% ของพอร์ต → ลงได้กี่ %
+  var trend = k.last > k.e50 ? 'ราคาอยู่เหนือเส้นเฉลี่ย 50 วัน 👍' : 'ราคาอยู่ใต้เส้นเฉลี่ย 50 วัน ⚠️ ยังไม่ใช่จังหวะซื้อตามกฎหมูหยอง';
+  return '🧮 คำนวณไม้ ' + k.ysym + ' (ราคาปิด ' + k.d + ')\n' +
+    '• ราคา ' + fmt_(k.last) + ' ' + k.cur + '\n' +
+    '• จุดตัดขาดทุน ' + fmt_(stop) + ' (1.5×ATR, ห่าง ' + riskPct.toFixed(1) + '%)\n' +
+    '• เป้าหมาย ' + fmt_(tgt) + ' (R:R 1:2)\n' +
+    '• ลงได้ไม่เกิน ' + alloc.toFixed(0) + '% ของพอร์ต (ถ้าโดนตัดขาดทุน เสียแค่ 1% ของพอร์ต)\n' +
+    '• ' + trend + '\n\nตัวอย่าง: พอร์ต 100,000 บาท → ลงไม่เกิน ' + Math.round(alloc * 1000).toLocaleString('en-US') + ' บาท\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)';
+}
+function testMenuButtons() { console.log(marketOverview_()); console.log(topPicks_()); console.log(calcPosition_('PTT')); }
+
+/** ริชเมนู 8 ปุ่ม (4×2): ถามหมูหยอง / รายงานวันนี้ / ปรึกษาพอร์ต / หุ้นเด่นวันนี้ / ภาพรวมตลาด / คำนวณไม้ / ห้องเรียน / วิธีใช้ */
+function setupRichMenu8() {
+  var file = prop_('RICHMENU_IMG', 'richmenu-8btn.png');
+  var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok }, props = PropertiesService.getScriptProperties();
+  var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/' + file + '?t=' + Date.now(), { muteHttpExceptions: true });
+  if (img.getResponseCode() !== 200) { logErr_('โหลดภาพเมนูไม่ได้ ' + img.getResponseCode()); return; }
+  var labels = ['ถามหมูหยอง', 'รายงานวันนี้', 'ปรึกษาพอร์ต', 'หุ้นเด่นวันนี้', 'ภาพรวมตลาด', 'คำนวณไม้', 'ห้องเรียน', 'วิธีใช้'];
+  var areas = labels.map(function (t, i) {
+    var b = { x: (i % 4) * 625, y: Math.floor(i / 4) * 843, width: 625, height: 843 };
+    return { bounds: b, action: t === 'ห้องเรียน' ? { type: 'uri', label: t, uri: LEARN_URL } : { type: 'message', label: t, text: t } };
+  });
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu', { method: 'post', contentType: 'application/json', headers: H, muteHttpExceptions: true,
+    payload: JSON.stringify({ size: { width: 2500, height: 1686 }, selected: true, name: 'moo-yong-menu-v3', chatBarText: 'เมนูหมูหยอง 🐷', areas: areas }) });
+  if (r.getResponseCode() !== 200) { logErr_('สร้างเมนูไม่สำเร็จ ' + r.getResponseCode() + ' ' + r.getContentText()); return; }
+  var id = JSON.parse(r.getContentText()).richMenuId;
+  var u = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/richmenu/' + id + '/content', { method: 'post', contentType: 'image/png', headers: H, payload: img.getBlob().getBytes(), muteHttpExceptions: true });
+  if (u.getResponseCode() !== 200) { logErr_('อัปโหลดภาพไม่สำเร็จ ' + u.getResponseCode() + ' ' + u.getContentText()); return; }
+  var d = UrlFetchApp.fetch('https://api.line.me/v2/bot/user/all/richmenu/' + id, { method: 'post', headers: H, muteHttpExceptions: true });
+  console.log('ตั้งริชเมนู 8 ปุ่ม ' + d.getResponseCode() + ' id=' + id);
   var old = props.getProperty('RICHMENU_ID');
   if (d.getResponseCode() === 200 && old && old !== id) { var x = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu/' + old, { method: 'delete', headers: H, muteHttpExceptions: true }); console.log('ลบเมนูเก่า ' + x.getResponseCode()); }
   props.setProperty('RICHMENU_ID', id);
