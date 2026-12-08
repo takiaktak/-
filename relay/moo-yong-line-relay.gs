@@ -519,6 +519,17 @@ function sendMorningReport() {
   if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว'); }
   else console.error('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
+/** รันครั้งเดียว: ตั้งให้รายงานเช้าส่งตรง 09:00 (ไทย) ทุกวัน + เช็กซ้ำทุก 5 นาทีช่วง 09:00–11:00 เผื่อไฟล์มาช้า */
+function setupMorningTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    var h = t.getHandlerFunction();
+    if (h === 'sendMorningReport' || h === 'dailyClipTick') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sendMorningReport').timeBased().everyDays(1).atHour(9).nearMinute(0).inTimezone('Asia/Bangkok').create();
+  ScriptApp.newTrigger('dailyClipTick').timeBased().everyMinutes(5).create();
+  console.log('ตั้งรายงานเช้า 09:00 + เช็กทุก 5 นาทีแล้ว');
+}
+
 /** กดรันเพื่อส่งรายงานเช้าล่าสุดทันที (ใช้ทดสอบ) */
 function testSendMorningNow() {
   PropertiesService.getScriptProperties().deleteProperty('MORNING_SENT_DATE');
