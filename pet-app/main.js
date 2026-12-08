@@ -131,17 +131,40 @@ function trayIcon() {
   if (!img.isEmpty()) { img.setTemplateImage(true); return img; }
   return nativeImage.createEmpty();
 }
+function hidePet() { if (!win) return; userHidden = true; if (mode === 'chat') setMode('pet'); win.hide(); buildTray(); }
+function showPet() { userHidden = false; if (!win) create(); else { win.showInactive(); pinOnTop(); } buildTray(); }
+function homeCorner() { const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; cfg.pos = { ...pos }; homeX = pos.x; saveCfg(); setMode('pet'); showPet(); }
+// เมนู "การตั้งค่า"
+function settingsMenu() {
+  const login = app.getLoginItemSettings().openAtLogin;
+  return [
+    { label: 'ให้เดินเล่นไปมา', type: 'checkbox', checked: cfg.walk, click: i => { cfg.walk = i.checked; saveCfg(); } },
+    { label: 'เสียงพูดตอบ', type: 'checkbox', checked: cfg.sound !== false, click: i => { cfg.sound = i.checked; saveCfg(); send('sound', cfg.sound); } },
+    { label: 'เลือกตุ๊กตา / ชุด', submenu: Object.entries(STYLES).map(([k, n]) => ({ label: n, type: 'radio', checked: cfg.style === k, click: () => { cfg.style = k; saveCfg(); send('style', k); } })) },
+    { label: 'เรียกกลับมาที่มุมขวาล่างของจอ', click: homeCorner },
+    { type: 'separator' },
+    { label: 'เปิดเองทุกครั้งที่เปิดเครื่อง', type: 'checkbox', checked: login, click: i => { app.setLoginItemSettings({ openAtLogin: i.checked }); } }
+  ];
+}
+// เมนูคลิกขวา / แตะสองนิ้ว ที่ตัวตุ๊กตา
+function petMenu() {
+  return Menu.buildFromTemplate([
+    { label: '💬 คุยกับพ่อหนุ่ม', click: openChat },
+    { type: 'separator' },
+    { label: '🙈 ซ่อน (เรียกกลับด้วย ⌘⇧Y หรือไอคอนบนแถบเมนู)', click: hidePet },
+    { label: '⚙️ การตั้งค่า', submenu: settingsMenu() },
+    { type: 'separator' },
+    { label: '❌ ปิดโปรแกรม', click: () => app.quit() }
+  ]);
+}
+ipcMain.on('pet-menu', () => { if (win) petMenu().popup({ window: win }); });
 function buildTray() {
   if (!tray) return;
-  const login = app.getLoginItemSettings().openAtLogin;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'คุยกับหมูหยอง  (⌘⇧Y)', click: openChat },
-    { label: 'ให้หมูหยองเดินเล่น', type: 'checkbox', checked: cfg.walk, click: i => { cfg.walk = i.checked; saveCfg(); } },
-    { label: 'เลือกตุ๊กตา / ชุด', submenu: Object.entries(STYLES).map(([k, n]) => ({ label: n, type: 'radio', checked: cfg.style === k, click: () => { cfg.style = k; saveCfg(); send('style', k); } })) },
-    { label: win && win.isVisible() ? 'ซ่อนหมูหยอง' : 'แสดงหมูหยอง', click: () => { if (!win) create(); else if (win.isVisible()) { userHidden = true; win.hide(); } else { userHidden = false; win.showInactive(); pinOnTop(); } buildTray(); } },
-    { label: 'เรียกหมูหยองกลับมาที่มุมจอ', click: () => { const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; cfg.pos = { ...pos }; homeX = pos.x; saveCfg(); setMode('pet'); if (win) win.showInactive(); } },
+    { label: win && win.isVisible() ? 'ซ่อนหมูหยอง' : 'แสดงหมูหยอง', click: () => { if (win && win.isVisible()) hidePet(); else showPet(); } },
+    { label: 'การตั้งค่า', submenu: settingsMenu() },
     { type: 'separator' },
-    { label: 'เปิดหมูหยองทุกครั้งที่เปิดเครื่อง', type: 'checkbox', checked: login, click: i => { app.setLoginItemSettings({ openAtLogin: i.checked }); } },
     { label: 'ออกจากหมูหยอง', click: () => app.quit() }
   ]));
 }
@@ -154,7 +177,7 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
   create();
   try { const ti = trayIcon(); tray = new Tray(ti); if (ti.isEmpty()) tray.setTitle('🐷'); tray.setToolTip('หมูหยอง'); buildTray(); } catch (e) {}
-  try { globalShortcut.register('CommandOrControl+Shift+Y', () => { if (mode === 'chat' && win && win.isFocused()) setMode('pet'); else openChat(); }); } catch (e) {}
+  try { globalShortcut.register('CommandOrControl+Shift+Y', () => { if (userHidden) { showPet(); return; } if (mode === 'chat' && win && win.isFocused()) setMode('pet'); else openChat(); }); } catch (e) {}
   setInterval(tick, 33);
   setInterval(keepVisible, 1500);
   app.on('browser-window-blur', () => setTimeout(keepVisible, 200));

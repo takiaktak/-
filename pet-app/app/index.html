@@ -33,7 +33,7 @@ button{border:0;border-radius:22px;padding:0 12px;font-size:18px;cursor:pointer;
 (()=>{
 const moo = window.moo || { // ใช้ทดสอบในเบราว์เซอร์ธรรมดา
   hover(){}, dragStart(){}, dragMove(){}, dragEnd(){}, openChat(){ setMode('chat') }, closeChat(){ setMode('pet') },
-  setStyle(){}, setSound(){}, ask: async t => 'ทดสอบ: ' + t, on(){} };
+  setStyle(){}, setSound(){}, petMenu(){}, ask: async t => 'ทดสอบ: ' + t, on(){} };
 const $ = id => document.getElementById(id);
 const cv = $('c');
 const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); R.setClearColor(0, 0); R.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -180,11 +180,15 @@ function overPig(e) { const r = cv.getBoundingClientRect(); if (e.clientY < r.to
 let hov = false, press = null;
 addEventListener('mousemove', e => { if (mode !== 'pet' || press) return; const o = overPig(e); if (o !== hov) { hov = o; moo.hover(o); } });
 addEventListener('mouseleave', () => { if (mode === 'pet' && !press && hov) { hov = false; moo.hover(false); } });
-cv.addEventListener('pointerdown', e => { if (!overPig(e)) return; press = { x: e.screenX, y: e.screenY, moved: 0 }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerdown', e => { if (e.button !== 0 || e.ctrlKey || !overPig(e)) return; press = { x: e.screenX, y: e.screenY, moved: 0 }; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => { if (!press) return; const dx = e.screenX - press.x, dy = e.screenY - press.y; if (!dx && !dy) return;
   press.x = e.screenX; press.y = e.screenY; press.moved += Math.abs(dx) + Math.abs(dy);
   if (mode === 'pet' && press.moved > 4) { if (!press.drag) { press.drag = true; moo.dragStart(); walking = 0; } moo.dragMove(dx, dy); }
   else if (mode === 'chat') yaw += dx * .01; });
+// คลิกขวา / แตะสองนิ้ว / Control+คลิก ที่ตัวตุ๊กตา = เมนู ซ่อน ปิด การตั้งค่า
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (mode !== 'pet' || overPig(e)) { press = null; moo.petMenu && moo.petMenu(); } });
+// ดับเบิลคลิกก็เปิดแชทเหมือนคลิกเดียว (ไม่ปิดแชทกลับ)
+cv.addEventListener('dblclick', e => { if (mode === 'pet' && overPig(e)) moo.openChat(); });
 cv.addEventListener('pointerup', e => { if (!press) return; const p = press; press = null;
   if (p.drag) { moo.dragEnd(); jump = .8; return; }
   if (p.moved < 5) { jump = 1; if (mode === 'pet') moo.openChat(); } });
@@ -251,6 +255,7 @@ moo.on('init', v => { if (v.styles) { STYLES = v.styles; buildStyles(); } applyS
 moo.on('walk', v => { walking = v; });
 moo.on('mode', setMode);
 moo.on('style', k => applyStyle(k));
+moo.on('sound', v => { soundOn = v !== false; $('snd').textContent = soundOn ? '🔊' : '🔇'; if (!soundOn) speechSynthesis.cancel(); });
 if (!window.moo) { applyStyle(location.search.slice(1) || 'boy'); if (location.hash === '#chat') setMode('chat'); if (location.hash === '#walk') walking = 1; }
 })();
 </script></body></html>
