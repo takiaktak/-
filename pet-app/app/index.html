@@ -110,7 +110,7 @@ const PH = 1.95, pPlane = new THREE.Mesh(new THREE.PlaneGeometry(PH * (window.PH
 if (window.PHOTO_HEAD) loadTex(window.PHOTO_HEAD, t => { pMat.map = t; pMat.needsUpdate = true; });
 // แบบรูปตัดจริง: รูปทั้งตัวแบบตุ๊กตากระดาษ
 const standee = new THREE.Group(); root.add(standee); standee.visible = false;
-standee.scale.setScalar(.76);
+standee.scale.setScalar(.64);
 const stMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, emissive: 0xffffff, emissiveIntensity: .78, alphaTest: .5, roughness: .9, side: THREE.FrontSide });
 // ส่วนที่แสดงให้ทึบเต็มที่ ไม่ให้ขอบโปร่งแสงจนเห็นเป็นเส้นขาวรอบตัว
 // และตัดหัวเดิมในรูปออก (เหนือคอเสื้อ) เพราะใส่หัวโตแทน
@@ -153,7 +153,7 @@ for (const cx of [108, 219]) { const lg = new THREE.Group(); lg.position.set(px(
   const ankle = new THREE.Group(); ankle.position.y = -SHIN; knee.add(ankle); lg.userData.ankle = ankle;
   ankle.add(dressShoe(-.02)); }
 // หัวโตหน้าจริง (ขนาดเท่าแบบหัวโต) วางบนคอเสื้อ หันหน้าหาเราตลอด
-const HEADH = 2.8, stHead = new THREE.Group(); stHead.position.set(px(166), HIP + SH - .02 - 203 / 640 * SH - .1, .12); standee.add(stHead);
+const HEADH = 4.7, stHead = new THREE.Group(); stHead.position.set(px(166), HIP + SH - .02 - 203 / 640 * SH - .1, .12); standee.add(stHead);
 // ใช้ใบหน้าเต็ม (ผมถึงคาง มีคอนิดหน่อย) ตัดจากรูปทั้งตัว — แถวที่ 200 ของรูปอยู่ตรงคอเสื้อ
 const FH = HEADH * 232 / 200, fMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .35, side: THREE.DoubleSide });
 const stFace = new THREE.Mesh(new THREE.PlaneGeometry(FH * (window.PHOTO_HEAD_FULL_AR || .73), FH), fMat); stFace.position.y = FH / 2 - FH * 32 / 232; stHead.add(stFace);
@@ -172,13 +172,13 @@ const GREET_PIG = bub.textContent, GREET_BOY = 'สวัสดีครับ �
 function applyStyle(k, save) { const t = STY[k] || STY.boy; style = STY[k] ? k : 'boy'; act = A[t.act || 'pig']; pig.visible = act === A.pig; boy.visible = act === A.boy || act === A.boyface; standee.visible = act === A.photo; bHead.visible = act === A.boy; pHead.visible = act === A.boyface; pink.color.setHex(t.body); dpink.color.setHex(t.dark); pink.metalness = dpink.metalness = t.metal ? .85 : 0; pink.roughness = dpink.roughness = t.metal ? .3 : .55;
   hat.visible = hatKnob.visible = !!t.hat; hatMat.color.setHex(t.hatc || 0xffd166); suit.visible = !!t.suit; glasses.visible = !!t.gl; wiz.visible = !!t.wiz; antenna.visible = !!t.ant; jump = 1;
   if (!asked) bub.textContent = t.isBoy ? GREET_BOY : GREET_PIG;
-  document.querySelectorAll('#styles button').forEach(b => b.classList.toggle('sel', b.dataset.k === style)); if (save) moo.setStyle(style); }
+  document.querySelectorAll('#styles button').forEach(b => b.classList.toggle('sel', b.dataset.k === style)); if (save) moo.setStyle(style); camLift = act === A.photo ? .7 : 0; resize(); }
 function buildStyles() { const sb = $('styles'); sb.innerHTML = ''; Object.entries(STYLES).forEach(([k, n]) => { const b = document.createElement('button'); b.textContent = n; b.dataset.k = k; b.onclick = () => applyStyle(k, true); sb.appendChild(b); }); }
 buildStyles();
 
 // ---------- กล้อง/ขนาด ----------
-let mode = 'pet';
-function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.position.set(0, 2.4, 11.5); cam.lookAt(0, 1.6, 0); cam.updateProjectionMatrix(); }
+let mode = 'pet'; var camLift = 0;
+function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; const lift = typeof camLift === 'number' ? camLift : 0; cam.position.set(0, 2.4 + lift, 11.5); cam.lookAt(0, 1.6 + lift, 0); cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(cv); resize();
 function setMode(m) { mode = m; document.body.classList.toggle('chat', m === 'chat'); if (m === 'chat') { targetYaw = 0; setTimeout(() => $('q').focus(), 60); } else { speechSynthesis.cancel(); } resize(); wake(1000); }
 
