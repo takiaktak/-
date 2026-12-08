@@ -172,13 +172,13 @@ buildStyles();
 let mode = 'pet';
 function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.position.set(0, 2.4, 11.5); cam.lookAt(0, 1.6, 0); cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(cv); resize();
-function setMode(m) { mode = m; document.body.classList.toggle('chat', m === 'chat'); if (m === 'chat') { targetYaw = 0; setTimeout(() => $('q').focus(), 60); } else { speechSynthesis.cancel(); } resize(); }
+function setMode(m) { mode = m; document.body.classList.toggle('chat', m === 'chat'); if (m === 'chat') { targetYaw = 0; setTimeout(() => $('q').focus(), 60); } else { speechSynthesis.cancel(); } resize(); wake(1000); }
 
 // ---------- เมาส์: คลิกทะลุ / ลาก / คลิกเปิดแชท ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function overPig(e) { const r = cv.getBoundingClientRect(); if (e.clientY < r.top) return false; ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObject(act.g, true).length > 0; }
 let hov = false, press = null;
-addEventListener('mousemove', e => { if (mode !== 'pet' || press) return; const o = overPig(e); if (o !== hov) { hov = o; moo.hover(o); } });
+addEventListener('mousemove', e => { if (mode !== 'pet' || press) return; wake(300); const o = overPig(e); if (o !== hov) { hov = o; moo.hover(o); } });
 addEventListener('mouseleave', () => { if (mode === 'pet' && !press && hov) { hov = false; moo.hover(false); } });
 cv.addEventListener('pointerdown', e => { if (e.button !== 0 || e.ctrlKey || !overPig(e)) return; press = { x: e.screenX, y: e.screenY, moved: 0 }; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => { if (!press) return; const dx = e.screenX - press.x, dy = e.screenY - press.y; if (!dx && !dy) return;
@@ -200,12 +200,19 @@ const A = { pig: { g: pig, head, legs, eyes, mouth, ears, tail, arms: [], ms: .1
 let act = A.boy;
 let wv = 0, gait = 0, walking = 0, speaking = false, think = false, jump = 0, blink = 0, nextBlink = 2, yaw = 0, targetYaw = 0, dangle = 0;
 const clock = new THREE.Clock();
-let lastFrame = 0;
-R.setAnimationLoop(now => {
-  // ประหยัดแบต: ขยับอยู่ = 60 ภาพ/วิ, ยืนนิ่ง = 10 ภาพ/วิ, ถูกซ่อน = หยุดวาด
-  if (document.hidden) return;
-  const busy = walking || Math.abs(wv) > .02 || speaking || think || jump > 0 || press || mode === 'chat' || dangle > .01;
-  if (!busy && now - lastFrame < 95) return;
+let lastFrame = 0, aliveUntil = 0, looping = false;
+// ประหยัดแบต: ขยับ/คุย = วาดเต็มที่, ยืนนิ่ง = หยุดวาดเลย (ภาพค้างไว้) แล้วขยับตัวหายใจสั้นๆ ทุก 8-15 วิ
+const isBusy = () => walking || Math.abs(wv) > .02 || speaking || think || jump > 0 || press || mode === 'chat' || dangle > .01;
+function wake(ms) { aliveUntil = Math.max(aliveUntil, performance.now() + (ms || 0)); if (!looping && !document.hidden) { looping = true; clock.getDelta(); R.setAnimationLoop(frame); } }
+(function idleBurst() { setTimeout(() => { wake(1600); idleBurst(); }, 8000 + Math.random() * 7000); })();
+setInterval(() => { if (isBusy()) wake(600); }, 200);   // เช็กเบาๆ ว่าเริ่มเดิน/พูด/คิด แล้วปลุกให้วาด
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(800); });
+function frame(now) {
+  if (document.hidden) { looping = false; R.setAnimationLoop(null); return; }
+  const busy = isBusy();
+  if (busy) aliveUntil = Math.max(aliveUntil, now + 600);
+  else if (now > aliveUntil) { looping = false; R.setAnimationLoop(null); return; }
+  else if (now - lastFrame < 30) return;    // ช่วงหายใจ/ค่อยๆ หยุด ~30 ภาพ/วิ
   lastFrame = now;
   const dt = Math.min(clock.getDelta(), .06), t = clock.elapsedTime;
   if (mode === 'pet') targetYaw = act.flat ? (walking ? Math.sign(walking) * .55 : Math.sin(t * .5) * .12) : walking > 0 ? Math.PI / 2 : walking < 0 ? -Math.PI / 2 : Math.sin(t * .5) * .35;
@@ -237,7 +244,8 @@ R.setAnimationLoop(now => {
   if (act === A.boyface) pHead.rotation.y = -g.rotation.y;
   if (act === A.boy) smile.visible = !speaking && !(jump > 0 || isDrag);
   R.render(S, cam);
-});
+}
+wake(1500);
 
 // ---------- ถามตอบ ----------
 let soundOn = true;

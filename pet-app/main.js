@@ -184,7 +184,7 @@ app.whenReady().then(() => {
   try { globalShortcut.register('CommandOrControl+Shift+Y', () => { if (userHidden) { showPet(); return; } if (mode === 'chat' && win && win.isFocused()) setMode('pet'); else openChat(); }); } catch (e) {}
   // เดิน/ลาก = อัปเดตทุก 33ms, ยืนนิ่ง = เช็กแค่ทุก 250ms (ประหยัดแบต)
   let tickN = 0; setInterval(() => { tickN++; if (vx || Math.abs(cur) > .02 || dragging || tickN % 8 === 0) tick(); }, 33);
-  setInterval(keepVisible, 1500);
+  setInterval(keepVisible, 3000);
   app.on('browser-window-blur', () => setTimeout(keepVisible, 200));
   screen.on('display-metrics-changed', () => setTimeout(keepVisible, 300));
   screen.on('display-removed', () => { pos = null; const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; homeX = pos.x; if (mode === 'chat') setMode('pet'); else keepVisible(); });
