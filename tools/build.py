@@ -5,7 +5,7 @@ import sys, os, json, subprocess, asyncio, wave, struct, math, shutil
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts, time
 VOICE=os.environ.get('VOICE','th-TH-NiwatNeural'); LESSON_RUN=any('learn-' in a for a in sys.argv[1:])  # lessons: slower, higher boy-like voice (8-12 y/o feel)
-RATE=os.environ.get('RATE','-22%' if LESSON_RUN else '-5%'); PITCH=os.environ.get('PITCH','+55Hz' if LESSON_RUN else '+0Hz')
+RATE=os.environ.get('RATE','-5%'); PITCH=os.environ.get('PITCH','+0Hz')  # same male-host voice for daily clips and lessons (user 2026-12-08)
 W,H=1280,720; FPS=12
 def font(name,size):
     for p in [f'/usr/share/fonts/opentype/tlwg/{name}.otf', f'/usr/share/fonts/truetype/tlwg/{name}.ttf']:
@@ -50,7 +50,7 @@ def tts(text,out):
     from gtts import gTTS
     raw=out+'.raw.mp3'; gTTS(text,lang='th').save(raw)
     # gTTS is slow-ish and plain: speed up a bit and brighten for a cute anchor tone
-    subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','asetrate=24000*1.12,aresample=24000,atempo=0.95' if LESSON_RUN else 'asetrate=24000*0.92,aresample=24000,atempo=0.95'),out],check=True)
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','asetrate=24000*0.92,aresample=24000,atempo=0.95'),out],check=True)
 def main(ep_path):
     global SHOW
     ep=json.load(open(ep_path,encoding='utf-8')); SHOW=ep.get('show',SHOW); lesson=ep.get('lesson'); date=('learn-'+lesson) if lesson else ep['date']; segs=ep['segments']
@@ -79,7 +79,7 @@ def main(ep_path):
     if dur>15*60: raise SystemExit(f'clip too long: {dur:.0f}s (max 15 min)')
     if lesson:
         print('built lesson',out,round(dur),'s'); return
-    json.dump({'date':date,'video':f'clips/{date}.mp4','preview':f'clips/{date}.jpg','duration_ms':int(dur*1000),'text':ep.get('text','')},open('docs/latest.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+    if not LESSON_RUN: json.dump({'date':date,'video':f'clips/{date}.mp4','preview':f'clips/{date}.jpg','duration_ms':int(dur*1000),'text':ep.get('text','')},open('docs/latest.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
     # keep only last 14 clips
     clips=sorted(f for f in os.listdir('docs/clips') if f.endswith('.mp4') and not f.startswith('learn-'))
     for old in clips[:-14]:
