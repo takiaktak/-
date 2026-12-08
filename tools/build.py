@@ -5,7 +5,7 @@ import sys, os, json, subprocess, asyncio, wave, struct, math, shutil
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts, time
 VOICE=os.environ.get('VOICE','th-TH-NiwatNeural'); LESSON_RUN=any('learn-' in a for a in sys.argv[1:])  # lessons: slower, higher boy-like voice (8-12 y/o feel)
-RATE=os.environ.get('RATE','-22%'); PITCH=os.environ.get('PITCH','+55Hz' if LESSON_RUN else '+25Hz')
+RATE=os.environ.get('RATE','-22%' if LESSON_RUN else '-5%'); PITCH=os.environ.get('PITCH','+55Hz' if LESSON_RUN else '+0Hz')
 W,H=1280,720; FPS=12
 def font(name,size):
     for p in [f'/usr/share/fonts/opentype/tlwg/{name}.otf', f'/usr/share/fonts/truetype/tlwg/{name}.ttf']:
@@ -35,7 +35,7 @@ def slide(seg,i,n,mouth):
     return im
 async def _edge(text,out):
     await edge_tts.Communicate(text,VOICE,rate=RATE,pitch=PITCH).save(out)
-ENGINE=os.environ.get('TTS','auto' if LESSON_RUN else 'gtts')   # auto = edge -> gtts fallback
+ENGINE=os.environ.get('TTS','auto')   # auto = edge -> gtts fallback
 def tts(text,out):
     global ENGINE
     if ENGINE in('auto','edge'):
