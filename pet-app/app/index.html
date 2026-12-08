@@ -114,6 +114,15 @@ standee.scale.setScalar(.82);
 const stMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .4, side: THREE.DoubleSide });
 const SH = 3.0, SW = SH * 346 / 640, HIP = 1.5, LEG = 1.9, px = v => (v - 173) / 640 * SH;
 const stPlane = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), stMat); stPlane.position.y = HIP + SH / 2 - .02; standee.add(stPlane);
+// รองเท้าคัทชูหนังดำเงา: หัวมน ตัวรองเท้า พื้นรองเท้า และส้น
+const leather = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: .18, metalness: .25 }), soleM = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: .8 });
+function dressShoe(y) { const g = new THREE.Group(); g.position.set(0, y + .02, .1); g.scale.setScalar(.88);
+  const toe = mk(new THREE.SphereGeometry(.2, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), leather, 0, 0, .2); toe.scale.set(.92, .7, 1.5); g.add(toe);
+  const body = mk(new THREE.SphereGeometry(.2, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), leather, 0, 0, -.06); body.scale.set(1, 1.05, 1.1); g.add(body);
+  const sole = mk(new THREE.CylinderGeometry(.2, .2, .04, 28), soleM, 0, -.015, .08); sole.scale.set(1.02, 1, 1.95); g.add(sole);
+  const heel = mk(new THREE.CylinderGeometry(.16, .16, .07, 20), soleM, 0, -.05, -.17); heel.scale.z = .8; g.add(heel);
+  const tongue = mk(new THREE.BoxGeometry(.2, .03, .16), leather, 0, .15, .05); tongue.rotation.x = -.35; g.add(tongue);
+  return g; }
 // ขาที่ต่อเพิ่ม: กางเกงสูทสีกรมท่า + รองเท้าหนังดำ ก้าวเดินได้
 // สีกางเกงให้ตรงกับในรูป (ไม่ใช้แสง จะได้กลืนกับรูป) + ไล่เงาที่ขอบขาให้ดูกลม
 const pantTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 4; const x = c.getContext('2d');
@@ -121,8 +130,8 @@ const pantTex = (() => { const c = document.createElement('canvas'); c.width = 6
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const pantM = new THREE.MeshBasicMaterial({ map: pantTex }), stLegs = [];
 for (const cx of [108, 219]) { const lg = new THREE.Group(); lg.position.set(px(cx), HIP + .12, -.06); standee.add(lg); stLegs.push(lg);
-  const pant = mk(new THREE.CylinderGeometry(.245, .16, LEG + .25, 24), pantM, 0, -LEG / 2 - .04, 0); pant.scale.z = .8; lg.add(pant);
-  const sh = mk(new THREE.SphereGeometry(.21, 18, 12), shoe, 0, -LEG + .04, .12); sh.scale.set(1.05, .55, 1.6); lg.add(sh); }
+  const pant = mk(new THREE.CylinderGeometry(.245, .16, LEG + .12, 24), pantM, 0, -LEG / 2 + .05, 0); pant.scale.z = .8; lg.add(pant);
+  lg.add(dressShoe(-LEG - .02)); }
 if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.needsUpdate = true; });
 boy.visible = false;
 let STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
