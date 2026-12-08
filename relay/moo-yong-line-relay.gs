@@ -581,7 +581,7 @@ function handleLineEvents_(payload) {
   (payload.events || []).forEach(function (ev) {
     try { trackDest_(ev); } catch (e) { console.error('trackDest ' + e); }
     if (ev.type === 'follow' && ev.replyToken) {
-      replyLine_(ev.replyToken, [HOW_TO]);
+      replyLine_(ev.replyToken, ['🎓 ยินดีต้อนรับครับ มือใหม่เริ่มที่ห้องเรียนหมูหยองก่อน ใช้เวลาไม่กี่นาที มีคลิปสอนทุกบท\n👉 ' + LEARN_URL, HOW_TO]);
       return;
     }
     if (ev.type === 'join' && ev.replyToken) {
