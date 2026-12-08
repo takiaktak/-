@@ -35,7 +35,7 @@ def slide(seg,i,n,mouth):
     return im
 async def _edge(text,out):
     await edge_tts.Communicate(text,VOICE,rate=RATE,pitch=PITCH).save(out)
-ENGINE=os.environ.get('TTS','auto')   # auto = edge -> gtts fallback
+ENGINE=os.environ.get('TTS','auto' if LESSON_RUN else 'gtts')   # auto = edge -> gtts fallback
 def tts(text,out):
     global ENGINE
     if ENGINE in('auto','edge'):
