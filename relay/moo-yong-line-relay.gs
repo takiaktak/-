@@ -633,9 +633,14 @@ function handleLineEvents_(payload) {
     if (!prof) return;
     var pasted = q.length > 200 || (q.match(/\n/g) || []).length >= 3;   // 📋 ข้อความที่คัดลอกมาวาง → วิเคราะห์ต่อ ไม่ตีความเป็นคำสั่ง
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
-    if (/^(ถามหมูหยอง|รายงานวันนี้|เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q) || /^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) ctxClear_(ev.source, uid);   // ริชเมนู/คำสั่งใหม่ = เริ่มบทสนทนาใหม่
+    if (/^(ถามหมูหยอง|รายงานวันนี้|ปรึกษาพอร์ต|เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q) || /^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) ctxClear_(ev.source, uid);   // ริชเมนู/คำสั่งใหม่ = เริ่มบทสนทนาใหม่
     if (/^(เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q)) { replyLine_(ev.replyToken, ['เริ่มเรื่องใหม่แล้วครับ 🐷 ถามมาได้เลยครับ']); return; }
     if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO]); return; }
+    if (/^ปรึกษาพอร์ต$/.test(q)) {                                  // 💼 ริชเมนู: เริ่มปรึกษาพอร์ตใหม่ (ฟรี ไม่ใช้ AI จนกว่าจะส่งรูป/รายการหุ้น)
+      if (uid) CacheService.getScriptCache().put(imgKey_(ev.source, uid) + '_ASK', 'ปรึกษาพอร์ต: วิเคราะห์พอร์ตนี้แล้วเสนอแผนแก้พอร์ตแบบหมอพอร์ต 4 กล่อง', 900);
+      replyLine_(ev.replyToken, ['💼 ปรึกษาพอร์ตกับหมูหยองครับ\n1) แคปหน้าพอร์ตจากแอปโบรกเกอร์ ส่งมาได้สูงสุด 5 รูป (ครอปเลขบัญชีออกก่อนนะครับ)\n2) หรือพิมพ์รายการหุ้นมาก็ได้ เช่น\nPTT 30% ทุน 35 ตอนนี้ 33\nKBANK 20% ทุน 140 ตอนนี้ 150\n\nหมูหยองจะแยกตัวที่ควรถือ ควรรอ และควรตัด พร้อมแผนแก้พอร์ตให้ครับ 🐷']);
+      return;
+    }
     if (/^ถามหมูหยอง$/.test(q)) { replyLine_(ev.replyToken, ['ถามได้เลยครับ 🐷 พิมพ์ชื่อหุ้นมา เช่น PTT หรือ NVDA หรือถามเรื่องความรู้ เช่น "RSI คืออะไร" ก็ได้ครับ']); return; }
     if (!pasted && /^(รายงาน|ข่าววันนี้|สรุปวันนี้|หมูหยองนิวส์|ขอรายงาน)/.test(q)) {   // ดึงรายงาน+คลิปล่าสุดด้วย reply (ฟรี ไม่กินโควตา push)
       replyLatestReport_(ev.replyToken); return;
@@ -1214,4 +1219,29 @@ function ctxSave_(src, uid, q, ans, sym, sentIds) {
   if (sym) o.sym = sym;
   c.put(k, JSON.stringify(o), 1800);
   (sentIds || []).forEach(function (id) { c.put('QM_' + id, String(ans).slice(0, 1500), 21600); });
+}
+
+
+/** ริชเมนู 4 ปุ่ม (2 แถว): ถามหมูหยอง / รายงานวันนี้ / ปรึกษาพอร์ต / ห้องเรียนหมูหยอง — สร้างใหม่ ตั้งเป็นค่าเริ่มต้น แล้วลบเมนูเก่า */
+function setupRichMenu4() {
+  var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok }, props = PropertiesService.getScriptProperties();
+  var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/richmenu-4btn.png?t=' + Date.now(), { muteHttpExceptions: true });
+  if (img.getResponseCode() !== 200) { logErr_('โหลดภาพเมนูไม่ได้ ' + img.getResponseCode()); return; }
+  var body = { size: { width: 2500, height: 1686 }, selected: true, name: 'moo-yong-menu-v2', chatBarText: 'เมนูหมูหยอง 🐷',
+    areas: [
+      { bounds: { x: 0, y: 0, width: 1250, height: 843 }, action: { type: 'message', label: 'ถามหมูหยอง', text: 'ถามหมูหยอง' } },
+      { bounds: { x: 1250, y: 0, width: 1250, height: 843 }, action: { type: 'message', label: 'รายงานวันนี้', text: 'รายงานวันนี้' } },
+      { bounds: { x: 0, y: 843, width: 1250, height: 843 }, action: { type: 'message', label: 'ปรึกษาพอร์ต', text: 'ปรึกษาพอร์ต' } },
+      { bounds: { x: 1250, y: 843, width: 1250, height: 843 }, action: { type: 'uri', label: 'ห้องเรียนหมูหยอง', uri: LEARN_URL } }
+    ] };
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu', { method: 'post', contentType: 'application/json', headers: H, payload: JSON.stringify(body), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { logErr_('สร้างเมนูไม่สำเร็จ ' + r.getResponseCode() + ' ' + r.getContentText()); return; }
+  var id = JSON.parse(r.getContentText()).richMenuId;
+  var u = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/richmenu/' + id + '/content', { method: 'post', contentType: 'image/png', headers: H, payload: img.getBlob().getBytes(), muteHttpExceptions: true });
+  if (u.getResponseCode() !== 200) { logErr_('อัปโหลดภาพไม่สำเร็จ ' + u.getResponseCode() + ' ' + u.getContentText()); return; }
+  var d = UrlFetchApp.fetch('https://api.line.me/v2/bot/user/all/richmenu/' + id, { method: 'post', headers: H, muteHttpExceptions: true });
+  console.log('ตั้งริชเมนู 4 ปุ่ม ' + d.getResponseCode() + ' id=' + id);
+  var old = props.getProperty('RICHMENU_ID');
+  if (d.getResponseCode() === 200 && old && old !== id) { var x = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu/' + old, { method: 'delete', headers: H, muteHttpExceptions: true }); console.log('ลบเมนูเก่า ' + x.getResponseCode()); }
+  props.setProperty('RICHMENU_ID', id);
 }
