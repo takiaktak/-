@@ -16,7 +16,7 @@ let win, tray;
 let mode = 'pet';            // pet | chat
 let pos = null;              // {x,y} มุมซ้ายบนของหน้าต่างโหมดหมู
 let homeX = null;            // จุดตั้งต้นที่เดินไปมารอบๆ
-let vx = 0, idleUntil = 0, walkUntil = 0, dragging = false;
+let vx = 0, cur = 0, idleUntil = 0, walkUntil = 0, dragging = false;
 
 // ---------- ตั้งค่าที่จำไว้ ----------
 const cfgFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -57,14 +57,15 @@ function tick() {
   if (!cfg.walk) { if (vx) { vx = 0; send('walk', 0); } return; }
   if (vx === 0 && now > idleUntil) {            // เริ่มเดิน
     if (homeX === null) homeX = pos.x;
-    vx = (pos.x > homeX + RANGE / 2 ? -1 : pos.x < homeX - RANGE / 2 ? 1 : (Math.random() < .5 ? -1 : 1)) * (.5 + Math.random() * .3);
+    vx = (pos.x > homeX + RANGE / 2 ? -1 : pos.x < homeX - RANGE / 2 ? 1 : (Math.random() < .5 ? -1 : 1)) * (1.0 + Math.random() * .3);
     walkUntil = now + 1500 + Math.random() * 2500; send('walk', vx);
   } else if (vx !== 0 && now > walkUntil) {     // หยุดพัก
     vx = 0; idleUntil = now + 4000 + Math.random() * 9000; send('walk', 0);
   }
-  if (vx !== 0) {
-    const a = area(); pos.x += vx;
-    if (pos.x < a.x - 30 || pos.x > a.x + a.width - PET.w + 30 || pos.x < homeX - RANGE || pos.x > homeX + RANGE) { pos.x = Math.min(Math.max(pos.x, homeX - RANGE), homeX + RANGE); vx = -vx; send('walk', vx); clampPos(); }
+  cur += (vx - cur) * .12;                   // ค่อยๆ เร่ง / ค่อยๆ ชะลอ
+  if (Math.abs(cur) > .02) {
+    const a = area(); pos.x += cur;
+    if (pos.x < a.x - 30 || pos.x > a.x + a.width - PET.w + 30 || pos.x < homeX - RANGE || pos.x > homeX + RANGE) { pos.x = Math.min(Math.max(pos.x, homeX - RANGE), homeX + RANGE); vx = 0; cur = 0; idleUntil = Date.now() + 1200 + Math.random() * 2500; send('walk', 0); clampPos(); }
     win.setPosition(Math.round(pos.x), Math.round(pos.y));
   }
 }
@@ -74,7 +75,7 @@ function setMode(m) {
   mode = m;
   const a = area();
   if (m === 'chat') {
-    vx = 0; send('walk', 0);
+    vx = 0; cur = 0; send('walk', 0);
     // ให้ตัวหมูอยู่ตำแหน่งเดิม หน้าต่างแชทขยายขึ้นด้านบน
     let x = Math.round(pos.x + PET.w / 2 - CHAT.w / 2), y = Math.round(pos.y + PET.h - CHAT.h);
     x = Math.min(Math.max(x, a.x), a.x + a.width - CHAT.w); y = Math.min(Math.max(y, a.y), a.y + a.height - CHAT.h);
@@ -94,7 +95,7 @@ function openChat() { if (!win) create(); win.show(); if (mode !== 'chat') setMo
 
 // ---------- คุยกับหน้าเว็บในแอป ----------
 ipcMain.on('hover', (_e, over) => { if (win && mode === 'pet' && !dragging) win.setIgnoreMouseEvents(!over, { forward: true }); });
-ipcMain.on('drag-start', () => { dragging = true; vx = 0; send('walk', 0); });
+ipcMain.on('drag-start', () => { dragging = true; vx = 0; cur = 0; send('walk', 0); });
 ipcMain.on('drag-move', (_e, d) => { if (!win || mode !== 'pet') return; pos.x += d.dx; pos.y += d.dy; win.setPosition(Math.round(pos.x), Math.round(pos.y)); });
 ipcMain.on('drag-end', () => { dragging = false; clampPos(); homeX = pos.x; if (win) win.setPosition(pos.x, pos.y); cfg.pos = { ...pos }; saveCfg(); idleUntil = Date.now() + 5000; });
 ipcMain.on('open-chat', openChat);
