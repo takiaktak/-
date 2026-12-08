@@ -519,7 +519,8 @@ function sendMorningReport() {
   if (ep.date !== today) { console.log('รายงานเช้ายังไม่พร้อม (ล่าสุด ' + ep.date + ')'); return; }
   var msgs = splitLong_(String(ep.text || '')).slice(0, 5).map(function (t) { return { type: 'text', text: t }; });
   var res = null;
-  if (prop_('MORNING_TO_ALL', 'on') !== 'off') res = broadcastMorning_(msgs);   // 📣 ผู้ใช้สั่ง 9 ธ.ค.: ส่งให้เพื่อนทุกคนที่แอดหมูหยอง
+  var allDay = prop_('MORNING_TO_ALL', '2026-12-09');                          // 📣 ผู้ใช้สั่งทดลองส่งให้เพื่อนทุกคนเฉพาะ 9 ธ.ค. 2569 ('on' = ทุกวัน)
+  if (allDay === 'on' || allDay === today) res = broadcastMorning_(msgs);
   if (!res || res.code !== 200) res = pushMessages_(msgs);                       // สำรอง: ส่งเฉพาะเจ้าของ
   if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว (' + (res.mode || 'เจ้าของ') + ')'); }
   else logErr_('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
