@@ -4,9 +4,9 @@
 <style>
 html,body{margin:0;height:100%;background:transparent;color:#fff;font-family:-apple-system,system-ui,"Thonburi","Noto Sans Thai",sans-serif;overflow:hidden;user-select:none}
 #c{position:fixed;left:0;right:0;bottom:0;width:100%;height:100%;cursor:pointer}
-#panel{display:none;position:fixed;left:8px;right:8px;top:8px;bottom:160px;flex-direction:column;gap:8px;padding:12px;border-radius:20px;background:rgba(32,24,48,.93);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#panel{display:none;position:fixed;left:8px;right:8px;top:8px;bottom:210px;flex-direction:column;gap:8px;padding:12px;border-radius:20px;background:rgba(32,24,48,.93);box-shadow:0 8px 30px rgba(0,0,0,.45)}
 body.chat #panel{display:flex}
-body.chat #c{height:168px}
+body.chat #c{height:218px}
 #top{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
 #top span{flex:1}
 #x,#snd{background:#4b3b6b;min-height:30px;width:30px;padding:0;font-size:16px}
@@ -203,7 +203,7 @@ R.setAnimationLoop(() => {
   const isDrag = press && press.drag; dangle += ((isDrag ? 1 : 0) - dangle) * Math.min(1, dt * 8);
   jump = Math.max(0, jump - dt * 1.4); const j = Math.sin(jump * Math.PI) * .8;
   wv += (walking - wv) * Math.min(1, dt * 4);                 // ค่อยๆ เริ่มเดิน / ค่อยๆ หยุด
-  const spd = Math.abs(wv); gait += dt * spd * (act.step ? 5.7 : 11);   // จังหวะก้าวผูกกับความเร็ว เท้าจะได้ไม่ไถล
+  const spd = Math.abs(wv); gait += dt * spd * (act.step ? 4.4 : 11);   // จังหวะก้าวผูกกับความเร็ว เท้าจะได้ไม่ไถล
   const amt = Math.min(1, spd / .9), step = walking ? Math.sin(t * 11) : 0;
   const g = act.g;
   g.position.y = (act.step ? -Math.abs(Math.sin(gait)) * .12 * amt + .06 * amt : 0) + Math.sin(t * 2) * .03 * (1 - amt) + (walking && !act.step ? Math.abs(step) * .12 : 0) + (speaking ? Math.abs(Math.sin(t * 9)) * .06 : 0) + j + dangle * .3;

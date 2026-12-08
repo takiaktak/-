@@ -7,7 +7,7 @@ const path = require('path');
 const fs = require('fs');
 
 const RELAY = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
-const PET = { w: 160, h: 168 };   // เล็กลง 20% จากเดิม 200×210
+const PET = { w: 208, h: 218 };   // ใหญ่ขึ้น 30% จาก 160×168 (ตามที่ขอ)
 const RANGE = 45;                  // เดินห่างจากจุดตั้งต้นได้ข้างละ 45 จุด (รวมไป-กลับไม่เกิน ~1 นิ้ว)
 const CHAT = { w: 380, h: 600 };
 const STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน', pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
