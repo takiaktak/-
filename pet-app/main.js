@@ -182,7 +182,8 @@ app.whenReady().then(() => {
   create();
   try { const ti = trayIcon(); tray = new Tray(ti); if (ti.isEmpty()) tray.setTitle('🐷'); tray.setToolTip('หมูหยอง'); buildTray(); } catch (e) {}
   try { globalShortcut.register('CommandOrControl+Shift+Y', () => { if (userHidden) { showPet(); return; } if (mode === 'chat' && win && win.isFocused()) setMode('pet'); else openChat(); }); } catch (e) {}
-  setInterval(tick, 33);
+  // เดิน/ลาก = อัปเดตทุก 33ms, ยืนนิ่ง = เช็กแค่ทุก 250ms (ประหยัดแบต)
+  let tickN = 0; setInterval(() => { tickN++; if (vx || Math.abs(cur) > .02 || dragging || tickN % 8 === 0) tick(); }, 33);
   setInterval(keepVisible, 1500);
   app.on('browser-window-blur', () => setTimeout(keepVisible, 200));
   screen.on('display-metrics-changed', () => setTimeout(keepVisible, 300));
