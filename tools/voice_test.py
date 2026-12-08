@@ -1,10 +1,8 @@
-import subprocess, os, sys
-from gtts import gTTS
-T="สวัสดีครับทุกคน ผมหมูหยองมารายงานข่าวหุ้นประจำวันครับ วันนี้ตลาดหุ้นไทยปิด พรุ่งนี้เปิดตามปกติ หุ้นที่น่าจับตามีสามตัว คือ ซีพีออลล์ บีอีเอ็ม และไมเนอร์ครับ"
+import subprocess, os, asyncio, edge_tts
+T="สวัสดีครับ ผมพ่อหนุ่มหัวหยอง มาสรุปข่าวหุ้นวันนี้ครับ วันนี้มีสามเรื่องเด่น เรื่องแรก ซีพีออลล์ เจ้าของร้านเซเว่นอีเลฟเว่น ราคาประมาณห้าสิบเอ็ดบาท ถ้าอยากซื้อ รอราคาย่อลงมาก่อนครับ"
 os.makedirs('docs/voice-test',exist_ok=True)
-gTTS(T,lang='th').save('/tmp/g.mp3')
-def fx(src,af,out): subprocess.run(['ffmpeg','-y','-loglevel','error','-i',src,'-af',af,'-b:a','96k',out],check=True)
-# gTTS (female) -> younger boyish: lower pitch & formants a little, speed up
-fx('/tmp/g.mp3','asetrate=24000*0.90,aresample=24000,atempo=1.25','docs/voice-test/boy-A.mp3')
-fx('/tmp/g.mp3','asetrate=24000*0.86,aresample=24000,rubberband=pitch=1.04:formant=preserved,atempo=1.28','docs/voice-test/boy-B.mp3')
-fx('/tmp/g.mp3','rubberband=pitch=0.84:formant=preserved,atempo=1.2','docs/voice-test/boy-C.mp3')
+for name,rate,pitch in [('host-1','-5%','+0Hz'),('host-2','+0%','+8Hz'),('host-3','-10%','-4Hz')]:
+    for k in range(3):
+        try:
+            asyncio.run(edge_tts.Communicate(T,'th-TH-NiwatNeural',rate=rate,pitch=pitch).save(f'docs/voice-test/{name}.mp3')); print('ok',name); break
+        except Exception as e: print('fail',name,str(e)[:80])

@@ -7,7 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: pip install -q gTTS && python3 tools/voice_test.py
+      - run: pip install -q gTTS edge-tts && python3 tools/voice_test.py
       - run: |
           git config user.name moo-yong-bot; git config user.email actions@users.noreply.github.com
           git add docs/voice-test; git commit -m "voice test" && git push
