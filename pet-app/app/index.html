@@ -110,10 +110,12 @@ const PH = 1.95, pPlane = new THREE.Mesh(new THREE.PlaneGeometry(PH * (window.PH
 if (window.PHOTO_HEAD) loadTex(window.PHOTO_HEAD, t => { pMat.map = t; pMat.needsUpdate = true; });
 // แบบรูปตัดจริง: รูปทั้งตัวแบบตุ๊กตากระดาษ
 const standee = new THREE.Group(); root.add(standee); standee.visible = false;
-standee.scale.setScalar(.82);
+standee.scale.setScalar(.76);
 const stMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, emissive: 0xffffff, emissiveIntensity: .78, alphaTest: .5, roughness: .9, side: THREE.FrontSide });
 // ส่วนที่แสดงให้ทึบเต็มที่ ไม่ให้ขอบโปร่งแสงจนเห็นเป็นเส้นขาวรอบตัว
-const solidA = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0;'); }; };
+// และตัดหัวเดิมในรูปออก (เหนือคอเสื้อ) เพราะใส่หัวโตแทน
+const NECK = 1 - 203 / 640;
+const solidA = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n if (vMapUv.y > ' + NECK.toFixed(4) + ') discard;\n#endif\n#include <map_fragment>').replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0;'); }; };
 solidA(stMat);
 const SH = 3.0, SW = SH * 346 / 640, HIP = 1.5, LEG = 1.9, px = v => (v - 173) / 640 * SH;
 // ตัวจากรูป: ดันให้นูนเป็น 3 มิติตามรูปร่าง (ตรงกลางตัวหนา ขอบบาง) และมีด้านหลังสีเข้ม
@@ -150,6 +152,9 @@ for (const cx of [108, 219]) { const lg = new THREE.Group(); lg.position.set(px(
   const sh = mk(new THREE.CylinderGeometry(.2, .16, SHIN + .02, 24), pantM, 0, -SHIN / 2, 0); sh.scale.z = .8; knee.add(sh);
   const ankle = new THREE.Group(); ankle.position.y = -SHIN; knee.add(ankle); lg.userData.ankle = ankle;
   ankle.add(dressShoe(-.02)); }
+// หัวโตหน้าจริง (ขนาดเท่าแบบหัวโต) วางบนคอเสื้อ หันหน้าหาเราตลอด
+const HEADH = 2.8, stHead = new THREE.Group(); stHead.position.set(px(166), HIP + SH - .02 - 203 / 640 * SH - .1, .12); standee.add(stHead);
+const stFace = new THREE.Mesh(new THREE.PlaneGeometry(HEADH * (window.PHOTO_HEAD_AR || .86), HEADH), pMat); stFace.position.y = HEADH / 2; stHead.add(stFace);
 if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.emissiveMap = t; backMat.map = t; stMat.needsUpdate = backMat.needsUpdate = true; });
 boy.visible = false;
 let STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
@@ -196,7 +201,7 @@ cv.addEventListener('pointerup', e => { if (!press) return; const p = press; pre
 // ---------- ท่าทาง ----------
 const A = { pig: { g: pig, head, legs, eyes, mouth, ears, tail, arms: [], ms: .12 }, boy: { g: boy, head: bHead, legs: bLegs, eyes: bEyes, mouth: bMouth, ears: [], tail: null, arms: bArms, ms: .1 },
   boyface: { g: boy, head: pHead, legs: bLegs, eyes: [], mouth: null, ears: [], tail: null, arms: bArms },
-  photo: { g: standee, head: new THREE.Group(), legs: stLegs, step: true, eyes: [], mouth: null, ears: [], tail: null, arms: [], flat: true } };
+  photo: { g: standee, head: stHead, legs: stLegs, step: true, eyes: [], mouth: null, ears: [], tail: null, arms: [], flat: true } };
 let act = A.boy;
 let wv = 0, gait = 0, walking = 0, speaking = false, think = false, jump = 0, blink = 0, nextBlink = 2, yaw = 0, targetYaw = 0, dangle = 0;
 const clock = new THREE.Clock();
@@ -242,6 +247,7 @@ function frame(now) {
   nextBlink -= dt; if (nextBlink < 0) { blink = 1; nextBlink = 2 + Math.random() * 3; } blink = Math.max(0, blink - dt * 7); act.eyes.forEach(e => e.scale.y = Math.max(.1, 1 - Math.sin(blink * Math.PI)));
   if (act.mouth) act.mouth.scale.y = speaking ? .1 + Math.abs(Math.sin(t * 10)) * .9 : (jump > 0 || isDrag ? .6 : .1);
   if (act === A.boyface) pHead.rotation.y = -g.rotation.y;
+  if (act === A.photo) stHead.rotation.y = -g.rotation.y;
   if (act === A.boy) smile.visible = !speaking && !(jump > 0 || isDrag);
   R.render(S, cam);
 }
