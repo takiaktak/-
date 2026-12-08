@@ -503,11 +503,11 @@ function setupDailyClipTrigger() {
 }
 function dailyClipTick() {
   var hm = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm'));
-  if (hm >= 900 && hm <= 1100) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
+  if (hm >= 1000 && hm <= 1200) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
   if (hm >= 1730 && hm <= 2000) sendDailyClip();
 }
 
-/** รายงานเช้า 9 โมง: อ่าน morning.json (วันที่ + ข้อความ LINE) แล้ว push ให้เจ้าของ 1 ครั้ง/วัน */
+/** รายงานเช้า 10 โมง (ผู้ใช้เปลี่ยนจาก 9 โมง 8 ธ.ค. 2569): อ่าน morning.json (วันที่ + ข้อความ LINE) แล้ว push ให้เจ้าของ 1 ครั้ง/วัน */
 function sendMorningReport() {
   var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/'); if (base.slice(-1) !== '/') base += '/';
   var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
@@ -521,19 +521,19 @@ function sendMorningReport() {
   if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว'); }
   else logErr_('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
-/** ทำงานทุกนาที แต่ลงมือเฉพาะ 08:59–10:59: 09:00 ตรงส่งรายงานเช้า, ถ้า 09:10 ยังไม่มีไฟล์ของวันนี้ ส่งแจ้งเจ้าของ 1 บรรทัดว่าล่าช้า */
+/** ทำงานทุกนาที แต่ลงมือเฉพาะ 09:59–11:59: 10:00 ตรงส่งรายงานเช้า, ถ้า 10:10 ยังไม่มีไฟล์ของวันนี้ ส่งแจ้งเจ้าของ 1 บรรทัดว่าล่าช้า */
 function morningTick() {
   var hm = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm'));
-  if (hm < 859 || hm > 1059) return;
+  if (hm < 959 || hm > 1159) return;
   var props = PropertiesService.getScriptProperties(), today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
   if (props.getProperty('MORNING_SENT_DATE') === today) return;
-  if (hm >= 900) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
-  if (hm >= 910 && props.getProperty('MORNING_SENT_DATE') !== today && props.getProperty('MORNING_DELAY_DATE') !== today) {
+  if (hm >= 1000) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
+  if (hm >= 1010 && props.getProperty('MORNING_SENT_DATE') !== today && props.getProperty('MORNING_DELAY_DATE') !== today) {
     var r = pushMessages_([{ type: 'text', text: '⏳ รายงานเช้าวันนี้ล่าช้านิดหนึ่งค่ะ 🐷 หมูหยองกำลังตามอยู่ ได้แล้วจะส่งให้ทันที' }]);
     if (r.code === 200) props.setProperty('MORNING_DELAY_DATE', today);
   }
 }
-/** รันครั้งเดียว: เช็กทุกนาที (ลงมือเฉพาะ 08:59–10:59) เพื่อให้รายงานเช้าถึงตรง 09:00 */
+/** รันครั้งเดียว: เช็กทุกนาที (ลงมือเฉพาะ 09:59–11:59) เพื่อให้รายงานเช้าถึงตรง 10:00 */
 function setupMorningTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     var h = t.getHandlerFunction();
@@ -541,7 +541,7 @@ function setupMorningTrigger() {
   });
   ScriptApp.newTrigger('morningTick').timeBased().everyMinutes(1).create();
   ScriptApp.newTrigger('dailyClipTick').timeBased().everyMinutes(5).create();
-  console.log('ตั้งรายงานเช้า 09:00 (เช็กทุกนาที) + เช็กคลิปเย็นทุก 5 นาทีแล้ว');
+  console.log('ตั้งรายงานเช้า 10:00 (เช็กทุกนาที) + เช็กคลิปเย็นทุก 5 นาทีแล้ว');
 }
 /** กดรันเพื่อส่งรายงานเช้าล่าสุดทันที (ใช้ทดสอบ) */
 function testSendMorningNow() {
@@ -981,7 +981,7 @@ function geminiGate_() {
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
 
-/** แทน console.error: บันทึก log + ส่งอีเมลหาเจ้าของ (ไม่เกิน 1 ฉบับ/ชั่วโมง/ชนิด error) */
+/** แทน console.error: บันทึก log + แจ้งเจ้าของทาง LINE (ไม่เกิน 1 ครั้ง/ชั่วโมง/ชนิด, 3 ครั้ง/วัน) */
 function logErr_(msg) {
   console.error(msg);
   try { notifyErr_(String(msg).slice(0, 40), String(msg)); } catch (e) {}
@@ -992,7 +992,11 @@ function notifyErr_(type, msg) {
   var last = Number(props.getProperty(key) || 0), now = Date.now();
   if (now - last < 3600000) return;
   props.setProperty(key, String(now));
-  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '🐷 หมูหยองรีเลย์: ' + type, msg + '\n\nเวลา ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm') + '\n(ส่งซ้ำชนิดเดิมได้ไม่เกิน 1 ฉบับต่อชั่วโมง)');
+  var d = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd'), cnt = (props.getProperty('ERRPUSH') || '').split('|');
+  var n = cnt[0] === d ? Number(cnt[1] || 0) : 0;
+  if (n >= 3) return;                                   // ไม่เกิน 3 ข้อความ/วัน กันโควตา LINE หมด
+  props.setProperty('ERRPUSH', d + '|' + (n + 1));
+  pushMessages_([{ type: 'text', text: '⚠️ หมูหยองรีเลย์มีปัญหา (แจ้งเจ้าของเท่านั้น)\n' + String(msg).slice(0, 600) + '\nเวลา ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM HH:mm') }]);
 }
-/** กดรันครั้งแรกเพื่ออนุญาตการส่งอีเมล + ทดสอบ */
+/** ทดสอบการแจ้งเตือน (ใช้โควตา LINE 1 ข้อความ) */
 function testErrMail() { notifyErr_('ทดสอบแจ้งเตือน ' + Date.now(), 'นี่คืออีเมลทดสอบจากหมูหยอง ถ้าเห็นแปลว่าระบบแจ้งเตือนทำงาน'); console.log('ส่งอีเมลทดสอบแล้ว'); }
