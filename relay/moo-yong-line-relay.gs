@@ -519,17 +519,28 @@ function sendMorningReport() {
   if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว'); }
   else console.error('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
-/** รันครั้งเดียว: ตั้งให้รายงานเช้าส่งตรง 09:00 (ไทย) ทุกวัน + เช็กซ้ำทุก 5 นาทีช่วง 09:00–11:00 เผื่อไฟล์มาช้า */
+/** ทำงานทุกนาที แต่ลงมือเฉพาะ 08:59–10:59: 09:00 ตรงส่งรายงานเช้า, ถ้า 09:10 ยังไม่มีไฟล์ของวันนี้ ส่งแจ้งเจ้าของ 1 บรรทัดว่าล่าช้า */
+function morningTick() {
+  var hm = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm'));
+  if (hm < 859 || hm > 1059) return;
+  var props = PropertiesService.getScriptProperties(), today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  if (props.getProperty('MORNING_SENT_DATE') === today) return;
+  if (hm >= 900) { try { sendMorningReport(); } catch (e) { console.error('morning ' + e); } }
+  if (hm >= 910 && props.getProperty('MORNING_SENT_DATE') !== today && props.getProperty('MORNING_DELAY_DATE') !== today) {
+    var r = pushMessages_([{ type: 'text', text: '⏳ รายงานเช้าวันนี้ล่าช้านิดหนึ่งค่ะ 🐷 หมูหยองกำลังตามอยู่ ได้แล้วจะส่งให้ทันที' }]);
+    if (r.code === 200) props.setProperty('MORNING_DELAY_DATE', today);
+  }
+}
+/** รันครั้งเดียว: เช็กทุกนาที (ลงมือเฉพาะ 08:59–10:59) เพื่อให้รายงานเช้าถึงตรง 09:00 */
 function setupMorningTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     var h = t.getHandlerFunction();
-    if (h === 'sendMorningReport' || h === 'dailyClipTick') ScriptApp.deleteTrigger(t);
+    if (h === 'sendMorningReport' || h === 'morningTick' || h === 'dailyClipTick') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('sendMorningReport').timeBased().everyDays(1).atHour(9).nearMinute(0).inTimezone('Asia/Bangkok').create();
+  ScriptApp.newTrigger('morningTick').timeBased().everyMinutes(1).create();
   ScriptApp.newTrigger('dailyClipTick').timeBased().everyMinutes(5).create();
-  console.log('ตั้งรายงานเช้า 09:00 + เช็กทุก 5 นาทีแล้ว');
+  console.log('ตั้งรายงานเช้า 09:00 (เช็กทุกนาที) + เช็กคลิปเย็นทุก 5 นาทีแล้ว');
 }
-
 /** กดรันเพื่อส่งรายงานเช้าล่าสุดทันที (ใช้ทดสอบ) */
 function testSendMorningNow() {
   PropertiesService.getScriptProperties().deleteProperty('MORNING_SENT_DATE');
