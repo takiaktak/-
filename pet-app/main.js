@@ -15,8 +15,8 @@ const STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง',
 let win, tray;
 let mode = 'pet';            // pet | chat
 let pos = null;              // {x,y} มุมซ้ายบนของหน้าต่างโหมดหมู
-let homeX = null;
-let userHidden = false;        // ซ่อนเองจากเมนูเท่านั้น ไม่งั้นจะดึงกลับมาบนจอเสมอ            // จุดตั้งต้นที่เดินไปมารอบๆ
+let homeX = null;            // จุดตั้งต้นที่เดินไปมารอบๆ
+let userHidden = false;       // ซ่อนเองจากเมนูเท่านั้น ไม่งั้นจะดึงกลับมาบนจอเสมอ
 let vx = 0, cur = 0, idleUntil = 0, walkUntil = 0, dragging = false;
 
 // ---------- ตั้งค่าที่จำไว้ ----------
@@ -54,11 +54,12 @@ function create() {
     width: PET.w, height: PET.h, x: pos.x, y: pos.y,
     frame: false, transparent: true, hasShadow: false, resizable: false, alwaysOnTop: true,
     skipTaskbar: true, fullscreenable: false, show: false, backgroundColor: '#00000000', title: 'หมูหยอง',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, contextIsolation: true }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
   });
   pinOnTop();
   win.setIgnoreMouseEvents(true, { forward: true });
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', e => e.preventDefault());   // ห้ามหน้าแอปเปลี่ยนไปเว็บอื่น
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   win.once('ready-to-show', () => { win.showInactive(); send('init', { style: cfg.style, sound: cfg.sound, styles: STYLES }); });
   win.on('closed', () => { win = null; });
@@ -111,7 +112,7 @@ function openChat() { userHidden = false; if (!win) create(); win.show(); if (mo
 // ---------- คุยกับหน้าเว็บในแอป ----------
 ipcMain.on('hover', (_e, over) => { if (win && mode === 'pet' && !dragging) win.setIgnoreMouseEvents(!over, { forward: true }); });
 ipcMain.on('drag-start', () => { dragging = true; vx = 0; cur = 0; send('walk', 0); });
-ipcMain.on('drag-move', (_e, d) => { if (!win || mode !== 'pet') return; pos.x += d.dx; pos.y += d.dy; win.setPosition(Math.round(pos.x), Math.round(pos.y)); });
+ipcMain.on('drag-move', (_e, d) => { if (!win || mode !== 'pet' || !d || !isFinite(d.dx) || !isFinite(d.dy)) return; pos.x += d.dx; pos.y += d.dy; win.setPosition(Math.round(pos.x), Math.round(pos.y)); });
 ipcMain.on('drag-end', () => { dragging = false; clampPos(); homeX = pos.x; if (win) win.setPosition(pos.x, pos.y); cfg.pos = { ...pos }; saveCfg(); idleUntil = Date.now() + 5000; });
 ipcMain.on('open-chat', openChat);
 ipcMain.on('close-chat', () => setMode('pet'));
@@ -119,9 +120,12 @@ ipcMain.on('set-style', (_e, k) => { if (STYLES[k]) { cfg.style = k; saveCfg(); 
 ipcMain.on('set-sound', (_e, s) => { cfg.sound = !!s; saveCfg(); });
 ipcMain.handle('ask', async (_e, text) => {
   try {
-    const r = await net.fetch(RELAY + '?pet=' + encodeURIComponent(String(text).slice(0, 500)));
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);   // รอไม่เกิน 25 วินาที
+    const r = await net.fetch(RELAY + '?pet=' + encodeURIComponent(String(text).slice(0, 500)), { signal: ac.signal });
+    clearTimeout(to);
+    if (!r.ok) return null;
     const j = await r.json();
-    return j.a || '';
+    return typeof j.a === 'string' ? j.a.slice(0, 4000) : '';
   } catch (e) { return null; }
 });
 
@@ -182,7 +186,7 @@ app.whenReady().then(() => {
   setInterval(keepVisible, 1500);
   app.on('browser-window-blur', () => setTimeout(keepVisible, 200));
   screen.on('display-metrics-changed', () => setTimeout(keepVisible, 300));
-  screen.on('display-removed', () => { pos = null; const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; homeX = pos.x; setMode(mode); });
+  screen.on('display-removed', () => { pos = null; const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; homeX = pos.x; if (mode === 'chat') setMode('pet'); else keepVisible(); });
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => { if (!quitting) create(); });
