@@ -111,9 +111,21 @@ if (window.PHOTO_HEAD) loadTex(window.PHOTO_HEAD, t => { pMat.map = t; pMat.need
 // แบบรูปตัดจริง: รูปทั้งตัวแบบตุ๊กตากระดาษ
 const standee = new THREE.Group(); root.add(standee); standee.visible = false;
 standee.scale.setScalar(.82);
-const stMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .4, side: THREE.DoubleSide });
+const stMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, emissive: 0xffffff, emissiveIntensity: .78, alphaTest: .5, roughness: .9, side: THREE.FrontSide });
+// ส่วนที่แสดงให้ทึบเต็มที่ ไม่ให้ขอบโปร่งแสงจนเห็นเป็นเส้นขาวรอบตัว
+const solidA = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0;'); }; };
+solidA(stMat);
 const SH = 3.0, SW = SH * 346 / 640, HIP = 1.5, LEG = 1.9, px = v => (v - 173) / 640 * SH;
-const stPlane = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), stMat); stPlane.position.y = HIP + SH / 2 - .02; standee.add(stPlane);
+// ตัวจากรูป: ดันให้นูนเป็น 3 มิติตามรูปร่าง (ตรงกลางตัวหนา ขอบบาง) และมีด้านหลังสีเข้ม
+const GX = 115, GY = 213, stGeo = new THREE.PlaneGeometry(SW, SH, GX, GY);
+const stPlane = new THREE.Mesh(stGeo, stMat); stPlane.position.y = HIP + SH / 2 - .02; standee.add(stPlane);
+const backMat = new THREE.MeshStandardMaterial({ color: 0x1a2240, roughness: .9, alphaTest: .5, side: THREE.BackSide }); solidA(backMat);
+const stBack = new THREE.Mesh(stGeo.clone(), backMat); stBack.position.copy(stPlane.position); standee.add(stBack); stBack.visible = !location.search.includes("noback");
+if (window.PHOTO_DEPTH) { const im = new Image(); im.onload = () => {
+  const c = document.createElement('canvas'); c.width = GX + 1; c.height = GY + 1; const x = c.getContext('2d'); x.drawImage(im, 0, 0, GX + 1, GY + 1);
+  const d = x.getImageData(0, 0, GX + 1, GY + 1).data, pf = stGeo.attributes.position, pb = stBack.geometry.attributes.position, D = .42;
+  for (let i = 0; i < pf.count; i++) { const v = d[i * 4] / 255, z = D * v; pf.setZ(i, z); pb.setZ(i, -z * .85); }
+  pf.needsUpdate = pb.needsUpdate = true; stGeo.computeVertexNormals(); stBack.geometry.computeVertexNormals(); }; im.src = window.PHOTO_DEPTH; }
 // รองเท้าคัทชูหนังดำเงา: หัวมน ตัวรองเท้า พื้นรองเท้า และส้น
 const leather = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: .18, metalness: .25 }), soleM = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: .8 });
 function dressShoe(y) { const g = new THREE.Group(); g.position.set(0, y + .02, .1); g.scale.setScalar(.88);
@@ -132,7 +144,7 @@ const pantM = new THREE.MeshBasicMaterial({ map: pantTex }), stLegs = [];
 for (const cx of [108, 219]) { const lg = new THREE.Group(); lg.position.set(px(cx), HIP + .12, -.06); standee.add(lg); stLegs.push(lg);
   const pant = mk(new THREE.CylinderGeometry(.245, .16, LEG + .12, 24), pantM, 0, -LEG / 2 + .05, 0); pant.scale.z = .8; lg.add(pant);
   lg.add(dressShoe(-LEG - .02)); }
-if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.needsUpdate = true; });
+if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.emissiveMap = t; backMat.map = t; stMat.needsUpdate = backMat.needsUpdate = true; });
 boy.visible = false;
 let STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
 const STY = {
