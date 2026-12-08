@@ -154,7 +154,10 @@ for (const cx of [108, 219]) { const lg = new THREE.Group(); lg.position.set(px(
   ankle.add(dressShoe(-.02)); }
 // หัวโตหน้าจริง (ขนาดเท่าแบบหัวโต) วางบนคอเสื้อ หันหน้าหาเราตลอด
 const HEADH = 2.8, stHead = new THREE.Group(); stHead.position.set(px(166), HIP + SH - .02 - 203 / 640 * SH - .1, .12); standee.add(stHead);
-const stFace = new THREE.Mesh(new THREE.PlaneGeometry(HEADH * (window.PHOTO_HEAD_AR || .86), HEADH), pMat); stFace.position.y = HEADH / 2; stHead.add(stFace);
+// ใช้ใบหน้าเต็ม (ผมถึงคาง มีคอนิดหน่อย) ตัดจากรูปทั้งตัว — แถวที่ 200 ของรูปอยู่ตรงคอเสื้อ
+const FH = HEADH * 232 / 200, fMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .35, side: THREE.DoubleSide });
+const stFace = new THREE.Mesh(new THREE.PlaneGeometry(FH * (window.PHOTO_HEAD_FULL_AR || .73), FH), fMat); stFace.position.y = FH / 2 - FH * 32 / 232; stHead.add(stFace);
+loadTex(window.PHOTO_HEAD_FULL || window.PHOTO_HEAD, t => { fMat.map = t; fMat.needsUpdate = true; });
 if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.emissiveMap = t; backMat.map = t; stMat.needsUpdate = backMat.needsUpdate = true; });
 boy.visible = false;
 let STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
