@@ -596,7 +596,8 @@ function handleLineEvents_(payload) {
     var inGroup = (st === 'group' || st === 'room');
     var m = ev.message || {};
     var tagged = inGroup && mentionsMe_(m);
-    var follow = inGroup && !tagged && followActive_(ev.source, uid);   // คุยต่อเนื่อง 3 นาทีหลังหมูหยองตอบคนนี้
+    var follow = inGroup && !tagged && followActive_(ev.source, uid);
+    if (inGroup && !tagged && !follow && m.quotedMessageId && CacheService.getScriptCache().get('QM_' + m.quotedMessageId)) follow = true;   // กด "ตอบกลับ" ข้อความของหมูหยอง = คุยต่อได้โดยไม่ต้องแท็ก   // คุยต่อเนื่อง 3 นาทีหลังหมูหยองตอบคนนี้
     if (st === 'user') {
       prof = lineProfile_(uid);                                        // แชท 1:1 → ต้องเป็นเพื่อนหมูหยอง
       if (!prof) return;
@@ -631,6 +632,8 @@ function handleLineEvents_(payload) {
     if (inGroup) prof = groupMemberProfile_(ev.source, uid) || (uid ? { displayName: 'เพื่อนในกลุ่ม' } : null);
     if (!prof) return;
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
+    if (/^(ถามหมูหยอง|รายงานวันนี้|เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q) || /^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) ctxClear_(ev.source, uid);   // ริชเมนู/คำสั่งใหม่ = เริ่มบทสนทนาใหม่
+    if (/^(เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q)) { replyLine_(ev.replyToken, ['เริ่มเรื่องใหม่แล้วครับ 🐷 ถามมาได้เลยครับ']); return; }
     if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO]); return; }
     if (/^ถามหมูหยอง$/.test(q)) { replyLine_(ev.replyToken, ['ถามได้เลยครับ 🐷 พิมพ์ชื่อหุ้นมา เช่น PTT หรือ NVDA หรือถามเรื่องความรู้ เช่น "RSI คืออะไร" ก็ได้ครับ']); return; }
     if (/^(รายงาน|ข่าววันนี้|สรุปวันนี้|หมูหยองนิวส์|ขอรายงาน)/.test(q)) {   // ดึงรายงาน+คลิปล่าสุดด้วย reply (ฟรี ไม่กินโควตา push)
@@ -665,10 +668,14 @@ function handleLineEvents_(payload) {
     }
     var ans;
     var t0 = Date.now();
+    var cx = ctxBuild_(ev.source, uid, q, m.quotedMessageId);      // 🧵 ความจำบทสนทนา (ต่อเนื่อง 30 นาที / อ้างข้อความเดิม)
+    CTX_TEXT_ = cx.text; CTX_SYM_ = cx.sym; LAST_SYM_ = '';
     try { ans = teachMode ? askTeacher_(q, prof.displayName) : /ละเอียด|เจาะลึก|ลึกๆ|ขอลึก|deep/i.test(q) ? askGemini_(q, prof.displayName) : askFast_(q, prof.displayName); console.log('ตอบใน ' + (Date.now() - t0) + ' ms'); }
     catch (err) { logErr_(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
     if (viaVoice) ans = '🎤 ได้ยินว่า "' + q + '"\n\n' + ans;
-    replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
+    CTX_TEXT_ = ''; CTX_SYM_ = '';
+    var sent = replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
+    try { ctxSave_(ev.source, uid, q, ans, LAST_SYM_ || cx.sym, sent); } catch (eC) { logErr_('ctx ' + eC); }
     if (inGroup) markFollow_(ev.source, uid);
     try { logChat_(prof.displayName + (viaVoice ? ' 🎤' : ''), q, ans); } catch (err2) { logErr_(err2); }
   });
@@ -852,7 +859,7 @@ function askTeacher_(question, name) {
     var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': apiKey },
       payload: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] },
-        contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1500, temperature: 0.4 } }) });
+        contents: [{ role: 'user', parts: [{ text: (CTX_TEXT_ || '') + 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1500, temperature: 0.4 } }) });
     if (r.getResponseCode() === 200) {
       var j = JSON.parse(r.getContentText());
       try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { logErr_(e); }
@@ -870,7 +877,7 @@ function askFast_(question, name) {
   if (spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return 'เดือนนี้หมูหยองใช้งบสมอง AI ครบแล้วครับ 🐷💤 เดือนหน้าทักมาใหม่ได้เลยครับ';
   if (!geminiGate_()) return 'วันนี้หมูหยองตอบคำถามครบจำนวนรวมของทั้งวันแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ';
   var facts = '';
-  try { var ys = resolveSym_(question); if (ys) facts = factsFor_(ys); } catch (e) { logErr_(e); }
+  try { var ys = resolveSym_(question) || CTX_SYM_; if (ys) { facts = factsFor_(ys); LAST_SYM_ = ys; } } catch (e) { logErr_(e); }
   var sys = MOO_PERSONA + ' โหมดตอบเร็ว: ไม่ต้องค้นเว็บ ตอบสั้นไม่เกิน 500 ตัวอักษร ' +
     (facts ? 'ข้อมูลจริงล่าสุดจากระบบ (ใช้ตัวเลขนี้เท่านั้น ห้ามเดาตัวเลขอื่น): ' + facts + ' ตอบ: เทรนด์ (เทียบ EMA), RSI, จุดตัดขาดทุน/เป้า, สรุป 1 บรรทัด น่าซื้อ/รอ/ไม่น่าซื้อ และบอกวันที่ของราคา ถ้าอยากรู้ข่าวหรือพื้นฐานให้บอกว่าพิมพ์ "ละเอียด" ต่อท้ายชื่อหุ้น. ลิงก์กราฟใช้สัญลักษณ์ ' + (facts.split(' ')[0]) + ' แปลงเป็นรูปแบบ ตลาด:ชื่อย่อ'
           : 'ไม่มีข้อมูลราคาของคำถามนี้ ห้ามเดาตัวเลขราคา ถ้าถามเรื่องหุ้นให้ขอชื่อย่อหุ้นที่ชัดเจน หรือแนะนำให้พิมพ์ "ละเอียด" ต่อท้าย');
@@ -879,7 +886,7 @@ function askFast_(question, name) {
     var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': apiKey },
       payload: JSON.stringify({ systemInstruction: { parts: [{ text: sys + ' วันเวลาตอนนี้ (ไทย): ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm') }] },
-        contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1200, temperature: 0.3 } }) });
+        contents: [{ role: 'user', parts: [{ text: (CTX_TEXT_ || '') + 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1200, temperature: 0.3 } }) });
     if (r.getResponseCode() === 200) {
       var j = JSON.parse(r.getContentText());
       try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { logErr_(e); }
@@ -919,7 +926,7 @@ function askGemini_(question, name) {
       var body = {
         systemInstruction: { parts: [{ text: MOO_PERSONA + ' วันเวลาตอนนี้ (ไทย): ' + today +
           (pass === 1 ? ' ตอนนี้ค้นเว็บไม่ได้ ให้บอกผู้ถามว่าเป็นข้อมูลจากความรู้เดิม อาจไม่ใช่ราคาล่าสุด และแนะนำให้เช็กราคาในกราฟ' : '') }] },
-        contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }],
+        contents: [{ role: 'user', parts: [{ text: (CTX_TEXT_ || '') + 'คุณ' + name + ' ถามว่า: ' + question }] }],
         generationConfig: { maxOutputTokens: 4000, temperature: 0.4 }
       };
       if (pass === 0) body.tools = [{ google_search: {} }];
@@ -948,7 +955,8 @@ function replyLine_(token, texts) {
     headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') },
     payload: JSON.stringify({ replyToken: token, messages: texts.map(function (t) { return { type: 'text', text: t }; }) })
   });
-  if (r.getResponseCode() !== 200) logErr_('reply ' + r.getResponseCode() + ' ' + r.getContentText());
+  if (r.getResponseCode() !== 200) { logErr_('reply ' + r.getResponseCode() + ' ' + r.getContentText()); return []; }
+  try { return (JSON.parse(r.getContentText()).sentMessages || []).map(function (x) { return x.id; }); } catch (e) { return []; }
 }
 
 function logChat_(name, q, a) {
@@ -1177,4 +1185,32 @@ function testImageAnalyze() {
   var t0 = Date.now();
   console.log(portfolioFacts_(sample));
   console.log('---\n' + analyzeImageText_(sample, 'ทดสอบ', '') + '\n(' + (Date.now() - t0) + ' ms)');
+}
+
+
+/* ================= 🧵 ความจำบทสนทนาใน LINE =================
+   จำ 4 คำถาม-คำตอบล่าสุดต่อคน (ในกลุ่มแยกตามคน) นาน 30 นาที + จำข้อความที่หมูหยองตอบไว้ 6 ชม. เพื่อให้กด "ตอบกลับ" อ้างถึงได้
+   เริ่มใหม่เมื่อ: กดริชเมนู, พิมพ์ เรื่องใหม่/เริ่มใหม่/ล้างแชท, พิมพ์ชื่อหุ้นตัวใหม่ล้วนๆ หรือเงียบเกิน 30 นาที
+   ประหยัดงบ: ส่งประวัติแบบย่อ (คำตอบตัดเหลือ 400 ตัวอักษร) ไม่เพิ่มจำนวนครั้งที่เรียก AI */
+var CTX_TEXT_ = '', CTX_SYM_ = '', LAST_SYM_ = '';
+function ctxKey_(src, uid) { return 'CTX_' + (src.groupId || src.roomId || '') + '_' + (uid || ''); }
+function ctxClear_(src, uid) { try { CacheService.getScriptCache().remove(ctxKey_(src, uid)); } catch (e) {} }
+function ctxBuild_(src, uid, q, quotedId) {
+  var c = CacheService.getScriptCache(), raw = c.get(ctxKey_(src, uid)), o = raw ? JSON.parse(raw) : { turns: [], sym: '' };
+  var quoted = quotedId ? c.get('QM_' + quotedId) : null;
+  var bare = /^[A-Za-z][A-Za-z0-9.\-]{0,9}$/.test(q.trim());
+  if (!quoted && bare && o.sym && o.sym.split('.')[0].toUpperCase() !== q.trim().toUpperCase()) o = { turns: [], sym: '' };   // ชื่อหุ้นตัวใหม่ = เรื่องใหม่
+  var t = '';
+  if (o.turns.length) t += 'บทสนทนาก่อนหน้าในแชทนี้ (ใช้ต่อยอดถ้าคำถามใหม่เกี่ยวข้อง ถ้าไม่เกี่ยวให้ตอบเป็นเรื่องใหม่และไม่ต้องอ้างถึง):\n' +
+    o.turns.map(function (x) { return 'ผู้ใช้: ' + x.q + '\nหมูหยอง: ' + x.a; }).join('\n') + '\n\n';
+  if (quoted) t += 'ผู้ใช้กด "ตอบกลับ" ข้อความนี้ของหมูหยอง ให้ตอบต่อจากข้อความนี้โดยตรง:\n"' + quoted.slice(0, 800) + '"\n\n';
+  return { text: t, sym: o.sym || '' };
+}
+function ctxSave_(src, uid, q, ans, sym, sentIds) {
+  var c = CacheService.getScriptCache(), k = ctxKey_(src, uid), raw = c.get(k), o = raw ? JSON.parse(raw) : { turns: [], sym: '' };
+  o.turns.push({ q: String(q).slice(0, 300), a: String(ans).slice(0, 400) });
+  while (o.turns.length > 4) o.turns.shift();
+  if (sym) o.sym = sym;
+  c.put(k, JSON.stringify(o), 1800);
+  (sentIds || []).forEach(function (id) { c.put('QM_' + id, String(ans).slice(0, 1500), 21600); });
 }
