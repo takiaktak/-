@@ -501,7 +501,28 @@ function setupDailyClipTrigger() {
 }
 function dailyClipTick() {
   var hm = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm'));
+  if (hm >= 900 && hm <= 1100) { try { sendMorningReport(); } catch (e) { console.error('morning ' + e); } }
   if (hm >= 1730 && hm <= 2000) sendDailyClip();
+}
+
+/** รายงานเช้า 9 โมง: อ่าน morning.json (วันที่ + ข้อความ LINE) แล้ว push ให้เจ้าของ 1 ครั้ง/วัน */
+function sendMorningReport() {
+  var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/'); if (base.slice(-1) !== '/') base += '/';
+  var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('MORNING_SENT_DATE') === today) return;
+  var r = UrlFetchApp.fetch(base + 'morning.json?t=' + Date.now(), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { console.error('อ่าน morning.json ไม่ได้ ' + r.getResponseCode()); return; }
+  var ep = JSON.parse(r.getContentText());
+  if (ep.date !== today) { console.log('รายงานเช้ายังไม่พร้อม (ล่าสุด ' + ep.date + ')'); return; }
+  var res = pushMessages_(splitLong_(String(ep.text || '')).slice(0, 5).map(function (t) { return { type: 'text', text: t }; }));
+  if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว'); }
+  else console.error('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
+}
+/** กดรันเพื่อส่งรายงานเช้าล่าสุดทันที (ใช้ทดสอบ) */
+function testSendMorningNow() {
+  PropertiesService.getScriptProperties().deleteProperty('MORNING_SENT_DATE');
+  sendMorningReport();
 }
 
 
