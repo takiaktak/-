@@ -5,7 +5,7 @@ import sys, os, json, subprocess, asyncio, wave, struct, math, shutil
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts, time
 VOICE=os.environ.get('VOICE','th-TH-NiwatNeural'); LESSON_RUN=any('learn-' in a for a in sys.argv[1:])  # lessons: slower, higher boy-like voice (8-12 y/o feel)
-RATE=os.environ.get('RATE','-5%'); PITCH=os.environ.get('PITCH','+0Hz')  # same male-host voice for daily clips and lessons (user 2026-12-08)
+RATE=os.environ.get('RATE','-10%'); PITCH=os.environ.get('PITCH','-4Hz')  # same male-host voice for daily clips and lessons (user 2026-12-08)
 W,H=1280,720; FPS=12
 def font(name,size):
     for p in [f'/usr/share/fonts/opentype/tlwg/{name}.otf', f'/usr/share/fonts/truetype/tlwg/{name}.ttf']:
