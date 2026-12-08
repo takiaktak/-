@@ -111,7 +111,13 @@ if (window.PHOTO_HEAD) loadTex(window.PHOTO_HEAD, t => { pMat.map = t; pMat.need
 // แบบรูปตัดจริง: รูปทั้งตัวแบบตุ๊กตากระดาษ
 const standee = new THREE.Group(); root.add(standee); standee.visible = false;
 const stMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: .4, side: THREE.DoubleSide });
-const stPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.3 * 346 / 640, 4.3), stMat); stPlane.position.y = 1.85; standee.add(stPlane);
+const SH = 3.0, SW = SH * 346 / 640, HIP = .62, px = v => (v - 173) / 640 * SH;
+const stPlane = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), stMat); stPlane.position.y = HIP + SH / 2 - .02; standee.add(stPlane);
+// ขาที่ต่อเพิ่ม: กางเกงสูทสีกรมท่า + รองเท้าหนังดำ ก้าวเดินได้
+const pantM = new THREE.MeshStandardMaterial({ color: 0x0e1a36, roughness: .85 }), stLegs = [];
+for (const cx of [105, 222]) { const lg = new THREE.Group(); lg.position.set(px(cx), HIP + .12, -.06); standee.add(lg); stLegs.push(lg);
+  const pant = mk(new THREE.CylinderGeometry(.23, .19, .8, 20), pantM, 0, -.38, 0); pant.scale.z = .75; lg.add(pant);
+  const sh = mk(new THREE.SphereGeometry(.2, 18, 12), shoe, 0, -.82, .1); sh.scale.set(1.05, .55, 1.6); lg.add(sh); }
 if (window.PHOTO_CUT) loadTex(window.PHOTO_CUT, t => { stMat.map = t; stMat.needsUpdate = true; });
 boy.visible = false;
 let STYLES = { boyphoto: '📸 พ่อหนุ่มรูปจริง', boyface: '🙂 พ่อหนุ่มหัวโตหน้าจริง', boy: '👦 พ่อหนุ่มการ์ตูน',  pink: '🐷 หมูชมพู', floss: '🍖 หมูหยองฟู', news: '📺 หมูผู้ประกาศข่าว', wizard: '🧙 หมูพ่อมด', robot: '🤖 หมูหุ่นยนต์' };
@@ -154,13 +160,13 @@ cv.addEventListener('pointerup', e => { if (!press) return; const p = press; pre
 // ---------- ท่าทาง ----------
 const A = { pig: { g: pig, head, legs, eyes, mouth, ears, tail, arms: [], ms: .12 }, boy: { g: boy, head: bHead, legs: bLegs, eyes: bEyes, mouth: bMouth, ears: [], tail: null, arms: bArms, ms: .1 },
   boyface: { g: boy, head: pHead, legs: bLegs, eyes: [], mouth: null, ears: [], tail: null, arms: bArms },
-  photo: { g: standee, head: new THREE.Group(), legs: [], eyes: [], mouth: null, ears: [], tail: null, arms: [], flat: true } };
+  photo: { g: standee, head: new THREE.Group(), legs: stLegs, step: true, eyes: [], mouth: null, ears: [], tail: null, arms: [], flat: true } };
 let act = A.boy;
 let walking = 0, speaking = false, think = false, jump = 0, blink = 0, nextBlink = 2, yaw = 0, targetYaw = 0, dangle = 0;
 const clock = new THREE.Clock();
 R.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
-  if (mode === 'pet') targetYaw = act.flat ? (walking ? Math.sign(walking) * .45 : Math.sin(t * .5) * .25) : walking > 0 ? Math.PI / 2 : walking < 0 ? -Math.PI / 2 : Math.sin(t * .5) * .35;
+  if (mode === 'pet') targetYaw = act.flat ? (walking ? Math.sign(walking) * .7 : Math.sin(t * .5) * .25) : walking > 0 ? Math.PI / 2 : walking < 0 ? -Math.PI / 2 : Math.sin(t * .5) * .35;
   yaw += (targetYaw - yaw) * Math.min(1, dt * 6);
   const isDrag = press && press.drag; dangle += ((isDrag ? 1 : 0) - dangle) * Math.min(1, dt * 8);
   jump = Math.max(0, jump - dt * 1.4); const j = Math.sin(jump * Math.PI) * .8;
@@ -170,7 +176,7 @@ R.setAnimationLoop(() => {
   g.rotation.y = yaw; g.rotation.z = think ? Math.sin(t * 3) * .06 : dangle * Math.sin(t * 6) * .12 + (act.flat && walking ? Math.sin(t * 11) * .07 : 0) + (act.flat && speaking ? Math.sin(t * 7) * .04 : 0);
   act.head.rotation.x = speaking ? Math.sin(t * 8) * .05 : Math.sin(t * 1.3) * .03; act.head.rotation.y = think ? Math.sin(t * 2) * .3 : 0;
   if (act === A.pig) act.legs.forEach((l, i) => { const ph = (i === 0 || i === 3) ? 1 : -1; l.rotation.x = walking ? step * .55 * ph : dangle * Math.sin(t * 10 + i) * .5; });
-  else act.legs.forEach((l, i) => { l.rotation.x = walking ? step * .5 * (i ? -1 : 1) : dangle * Math.sin(t * 10 + i) * .4; });
+  else act.legs.forEach((l, i) => { const ph = i ? -1 : 1; l.rotation.x = walking ? step * .5 * ph : dangle * Math.sin(t * 10 + i) * .4; if (act.step) l.position.y = HIP + .12 + (walking ? Math.max(0, step * ph) * .14 : 0); });
   act.arms.forEach((a, i) => { const sx = i ? 1 : -1; a.rotation.x = walking ? -step * .5 * (i ? -1 : 1) : (speaking && i ? -.4 + Math.sin(t * 6) * .25 : 0); a.rotation.z = sx * (.18 + (jump > 0 || isDrag ? .9 : 0) + (think && !i ? .2 : 0)); });
   act.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 3 + i) * .12 + (jump > 0 || walking ? -.3 : 0); });
   if (act.tail) { act.tail.rotation.z = Math.sin(t * (walking ? 12 : 6)) * .5; act.tail.rotation.y = Math.sin(t * 4) * .3; }

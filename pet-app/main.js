@@ -20,8 +20,8 @@ let vx = 0, idleUntil = 0, walkUntil = 0, dragging = false;
 
 // ---------- ตั้งค่าที่จำไว้ ----------
 const cfgFile = () => path.join(app.getPath('userData'), 'settings.json');
-let cfg = { walk: true, style: 'boyphoto', sound: true, v: 3 };
-function loadCfg() { try { const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); if (!o.v || o.v < 3) { o.style = 'boyphoto'; o.v = 3; } if (!o.v) delete o.pos; cfg = { ...cfg, ...o }; } catch (e) {} }
+let cfg = { walk: true, style: 'boyphoto', sound: true, v: 4 };
+function loadCfg() { try { const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); if (!o.v || o.v < 4 || !STYLES[o.style]) { o.style = 'boyphoto'; o.v = 4; } if (!o.v) delete o.pos; cfg = { ...cfg, ...o }; } catch (e) {} }
 function saveCfg() { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) {} }
 
 function area() { return screen.getDisplayNearestPoint(pos ? { x: pos.x + PET.w / 2, y: pos.y + PET.h / 2 } : screen.getCursorScreenPoint()).workArea; }
