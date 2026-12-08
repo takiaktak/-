@@ -39,7 +39,9 @@ function doPost(e) {
   // 💬 แชทจากเพื่อนใน LINE (LINE webhook ส่ง JSON ที่มี events มา; ไม่ต้องมี key
   //    เพราะตอบได้เฉพาะ replyToken จริงจาก LINE และคนที่เป็นเพื่อนหมูหยองเท่านั้น)
   if (body.charAt(0) === '{' && body.indexOf('"events"') > -1 && body.indexOf('"destination"') > -1) {
-    try { handleLineEvents_(JSON.parse(body)); } catch (err) { console.error('ตอบแชทไม่สำเร็จ: ' + err); }
+    var hk = prop_('LINE_HOOK_KEY', '');
+    if (hk && ((e && e.parameter && e.parameter.lk) || '') !== hk) { logErr_('webhook ถูกเรียกโดยไม่มี lk ที่ถูกต้อง (อาจมีคนยิงมั่ว)'); return ContentService.createTextOutput('forbidden'); }
+    try { handleLineEvents_(JSON.parse(body)); } catch (err) { logErr_('ตอบแชทไม่สำเร็จ: ' + err); }
     return ContentService.createTextOutput('ok');
   }
   var key = (e && e.parameter && e.parameter.key) || '';
@@ -48,7 +50,7 @@ function doPost(e) {
   }
   var text = formatAlert_(body);
   if (!text) return ContentService.createTextOutput('empty');
-  try { logAlert_(text); } catch (err) { console.error('บันทึกชีตไม่สำเร็จ: ' + err); }
+  try { logAlert_(text); } catch (err) { logErr_('บันทึกชีตไม่สำเร็จ: ' + err); }
 
   if (Number(prop_('BATCH_MINUTES', '0')) > 0) {
     enqueue_(text);   // โหมดรวบส่ง: รอตัวตั้งเวลาส่ง
@@ -72,7 +74,7 @@ function doGet(e) {
       c.put(pk, String(n + 1), 21600);
       var teach = /คืออะไร|คืออ|อธิบาย|หมายความ|แปลว่า|ต่างกัน|อ่านยังไง|ดูยังไง|ทำไม|ขอตัวอย่าง|สอน|งง|ไม่เข้าใจ|หมายถึง/.test(question);
       try { out.a = (teach ? askTeacher_(question, 'พี่') : askFast_(question, 'พี่')).replace(/https?:\/\/\S+/g, '').trim(); }
-      catch (err) { console.error(err); out.a = 'ขอโทษค่ะ หมูหยองคิดไม่ออกชั่วคราว ลองถามใหม่นะคะ'; }
+      catch (err) { logErr_(err); out.a = 'ขอโทษค่ะ หมูหยองคิดไม่ออกชั่วคราว ลองถามใหม่นะคะ'; }
     }
     return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
   }
@@ -255,8 +257,8 @@ function sendTexts_(q) {
   groups.forEach(function (g) {
     var res = pushLine_(g);
     if (res.code !== 200) {
-      console.error('LINE push ล้มเหลว ' + res.code + ': ' + res.body);
-      if (res.code === 429) console.error('โควตาข้อความ LINE เดือนนี้น่าจะหมดแล้ว (แพ็กเกจฟรี 300 ข้อความ/เดือน)');
+      logErr_('LINE push ล้มเหลว ' + res.code + ': ' + res.body);
+      if (res.code === 429) logErr_('โควตาข้อความ LINE เดือนนี้น่าจะหมดแล้ว (แพ็กเกจฟรี 300 ข้อความ/เดือน)');
     }
   });
 }
@@ -354,15 +356,15 @@ function sendDailyClip() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('CLIP_SENT_DATE') === today) return;
   var r = UrlFetchApp.fetch(base + 'latest.json?t=' + Date.now(), { muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) { console.error('อ่าน latest.json ไม่ได้ ' + r.getResponseCode()); return; }
+  if (r.getResponseCode() !== 200) { logErr_('อ่าน latest.json ไม่ได้ ' + r.getResponseCode()); return; }
   var ep = JSON.parse(r.getContentText());
   if (ep.date !== today) { console.log('คลิปวันนี้ยังไม่พร้อม (ล่าสุด ' + ep.date + ')'); return; }
   var texts = splitLong_(String(ep.text || '🎙️ หมูหยองนิวส์ประจำวัน')).slice(0, 4); // เหลือช่องให้คลิป 1 กล่อง
   var messages = texts.map(function (t) { return { type: 'text', text: t }; });
   messages.push({ type: 'video', originalContentUrl: base + ep.video, previewImageUrl: base + ep.preview });
   var res = pushMessages_(messages);
-  if (res.code === 200) { props.setProperty('CLIP_SENT_DATE', today); console.log('ส่งหมูหยองนิวส์ ' + today + ' แล้ว'); try { broadcastDaily_(); } catch (e) { console.error(e); } }
-  else console.error('ส่งคลิปไม่สำเร็จ ' + res.code + ': ' + res.body);
+  if (res.code === 200) { props.setProperty('CLIP_SENT_DATE', today); console.log('ส่งหมูหยองนิวส์ ' + today + ' แล้ว'); try { broadcastDaily_(); } catch (e) { logErr_(e); } }
+  else logErr_('ส่งคลิปไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
 
 /** ส่งคลิปล่าสุดทันที (ไม่สนว่าวันไหน) ใช้ทดสอบ */
@@ -447,7 +449,7 @@ function broadcastDaily_() {
     if (d.id === owner) return;
     var r = UrlFetchApp.fetch(LINE_PUSH_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ to: d.id, messages: msgs }) });
-    if (r.getResponseCode() === 200) n++; else console.error('broadcast ' + d.id + ' ' + r.getResponseCode() + ' ' + r.getContentText());
+    if (r.getResponseCode() === 200) n++; else logErr_('broadcast ' + d.id + ' ' + r.getResponseCode() + ' ' + r.getContentText());
     Utilities.sleep(300);
   });
   props.setProperty('BROADCAST_SENT_DATE', today);
@@ -501,7 +503,7 @@ function setupDailyClipTrigger() {
 }
 function dailyClipTick() {
   var hm = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm'));
-  if (hm >= 900 && hm <= 1100) { try { sendMorningReport(); } catch (e) { console.error('morning ' + e); } }
+  if (hm >= 900 && hm <= 1100) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
   if (hm >= 1730 && hm <= 2000) sendDailyClip();
 }
 
@@ -512,12 +514,12 @@ function sendMorningReport() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('MORNING_SENT_DATE') === today) return;
   var r = UrlFetchApp.fetch(base + 'morning.json?t=' + Date.now(), { muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) { console.error('อ่าน morning.json ไม่ได้ ' + r.getResponseCode()); return; }
+  if (r.getResponseCode() !== 200) { logErr_('อ่าน morning.json ไม่ได้ ' + r.getResponseCode()); return; }
   var ep = JSON.parse(r.getContentText());
   if (ep.date !== today) { console.log('รายงานเช้ายังไม่พร้อม (ล่าสุด ' + ep.date + ')'); return; }
   var res = pushMessages_(splitLong_(String(ep.text || '')).slice(0, 5).map(function (t) { return { type: 'text', text: t }; }));
   if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว'); }
-  else console.error('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
+  else logErr_('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
 /** ทำงานทุกนาที แต่ลงมือเฉพาะ 08:59–10:59: 09:00 ตรงส่งรายงานเช้า, ถ้า 09:10 ยังไม่มีไฟล์ของวันนี้ ส่งแจ้งเจ้าของ 1 บรรทัดว่าล่าช้า */
 function morningTick() {
@@ -525,7 +527,7 @@ function morningTick() {
   if (hm < 859 || hm > 1059) return;
   var props = PropertiesService.getScriptProperties(), today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
   if (props.getProperty('MORNING_SENT_DATE') === today) return;
-  if (hm >= 900) { try { sendMorningReport(); } catch (e) { console.error('morning ' + e); } }
+  if (hm >= 900) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
   if (hm >= 910 && props.getProperty('MORNING_SENT_DATE') !== today && props.getProperty('MORNING_DELAY_DATE') !== today) {
     var r = pushMessages_([{ type: 'text', text: '⏳ รายงานเช้าวันนี้ล่าช้านิดหนึ่งค่ะ 🐷 หมูหยองกำลังตามอยู่ ได้แล้วจะส่งให้ทันที' }]);
     if (r.code === 200) props.setProperty('MORNING_DELAY_DATE', today);
@@ -579,7 +581,7 @@ var MOO_PERSONA =
 
 function handleLineEvents_(payload) {
   (payload.events || []).forEach(function (ev) {
-    try { trackDest_(ev); } catch (e) { console.error('trackDest ' + e); }
+    try { trackDest_(ev); } catch (e) { logErr_('trackDest ' + e); }
     if (ev.type === 'follow' && ev.replyToken) {
       replyLine_(ev.replyToken, ['🎓 ยินดีต้อนรับครับ มือใหม่เริ่มที่ห้องเรียนหมูหยองก่อน ใช้เวลาไม่กี่นาที มีคลิปสอนทุกบท\n👉 ' + LEARN_URL, HOW_TO]);
       return;
@@ -639,11 +641,11 @@ function handleLineEvents_(payload) {
     var ans;
     var t0 = Date.now();
     try { ans = teachMode ? askTeacher_(q, prof.displayName) : /ละเอียด|เจาะลึก|ลึกๆ|ขอลึก|deep/i.test(q) ? askGemini_(q, prof.displayName) : askFast_(q, prof.displayName); console.log('ตอบใน ' + (Date.now() - t0) + ' ms'); }
-    catch (err) { console.error(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
+    catch (err) { logErr_(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
     if (viaVoice) ans = '🎤 ได้ยินว่า "' + q + '"\n\n' + ans;
     replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
     if (inGroup) markFollow_(ev.source, uid);
-    try { logChat_(prof.displayName + (viaVoice ? ' 🎤' : ''), q, ans); } catch (err2) { console.error(err2); }
+    try { logChat_(prof.displayName + (viaVoice ? ' 🎤' : ''), q, ans); } catch (err2) { logErr_(err2); }
   });
 }
 
@@ -690,9 +692,10 @@ function audioQuotaOk_(uid) {
 function transcribe_(msgId) {
   var apiKey = prop_('GEMINI_KEY', '');
   if (!apiKey || spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return '';
+  if (!geminiGate_()) return '';
   var r = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/message/' + encodeURIComponent(msgId) + '/content', {
     headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) { console.error('โหลดเสียงไม่ได้ ' + r.getResponseCode()); return ''; }
+  if (r.getResponseCode() !== 200) { logErr_('โหลดเสียงไม่ได้ ' + r.getResponseCode()); return ''; }
   var b64 = Utilities.base64Encode(r.getBlob().getBytes());
   var models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'], mimes = ['audio/mp4', 'audio/aac'];
   for (var i = 0; i < models.length; i++) {
@@ -704,12 +707,12 @@ function transcribe_(msgId) {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': apiKey }, payload: JSON.stringify(body) });
       if (g.getResponseCode() === 200) {
         var j = JSON.parse(g.getContentText());
-        try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { console.error(e); }
+        try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { logErr_(e); }
         var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
         var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
         return (!t || t === '(ว่าง)') ? '' : t;
       }
-      console.error('ถอดเสียง ' + models[i] + ' ' + mimes[k] + ' ' + g.getResponseCode() + ' ' + g.getContentText().slice(0, 120));
+      logErr_('ถอดเสียง ' + models[i] + ' ' + mimes[k] + ' ' + g.getResponseCode() + ' ' + g.getContentText().slice(0, 120));
     }
   }
   return '';
@@ -789,7 +792,7 @@ function resolveSym_(q) {
       var pick = qs.filter(function (x) { return x.symbol === T; })[0] || qs.filter(function (x) { return x.symbol === T + '.BK'; })[0] || qs[0];
       if (pick) out = pick.symbol;
     }
-  } catch (e) { console.error(e); }
+  } catch (e) { logErr_(e); }
   c.put('SYM_' + T, out, 21600);
   return out;
 }
@@ -814,6 +817,7 @@ function askTeacher_(question, name) {
   var apiKey = prop_('GEMINI_KEY', '');
   if (!apiKey) return 'หมูหยองยังไม่ได้ต่อสมอง AI ครับ 🐷';
   if (spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return 'เดือนนี้หมูหยองใช้งบสมอง AI ครบแล้วครับ 🐷💤';
+  if (!geminiGate_()) return 'วันนี้หมูหยองตอบคำถามครบจำนวนรวมของทั้งวันแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ';
   var sys = 'คุณคือ "ครูหมูหยอง" ครูสอนการลงทุนใจดีสำหรับคนที่ไม่เคยรู้เรื่องหุ้นเลย พูดไทยง่ายๆ เหมือนเล่าให้เพื่อนฟัง ' +
     'อธิบายทีละขั้น: 1) ตอบสั้นๆ ว่าคืออะไรใน 1 ประโยค 2) เปรียบเทียบกับของใกล้ตัว 3) ตัวอย่างตัวเลขง่ายๆ 4) ข้อควรระวัง 5) ถามปิดท้ายว่าอยากให้อธิบายส่วนไหนเพิ่ม ' +
     'ห้ามใช้ศัพท์ยากโดยไม่แปล ห้ามให้ราคาหรือเดาข้อมูลหุ้นตัวจริง ถ้าเป็นเรื่องที่ตรงกับห้องเรียน แนะนำบทเรียนที่ ' + LEARN_URL + ' เป็นลิงก์เดียวเท่านั้น ' +
@@ -826,7 +830,7 @@ function askTeacher_(question, name) {
         contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1500, temperature: 0.4 } }) });
     if (r.getResponseCode() === 200) {
       var j = JSON.parse(r.getContentText());
-      try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { console.error(e); }
+      try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { logErr_(e); }
       var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
       var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
       if (t) return t;
@@ -839,8 +843,9 @@ function askFast_(question, name) {
   var apiKey = prop_('GEMINI_KEY', '');
   if (!apiKey) return 'หมูหยองยังไม่ได้ต่อสมอง AI ครับ 🐷';
   if (spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return 'เดือนนี้หมูหยองใช้งบสมอง AI ครบแล้วครับ 🐷💤 เดือนหน้าทักมาใหม่ได้เลยครับ';
+  if (!geminiGate_()) return 'วันนี้หมูหยองตอบคำถามครบจำนวนรวมของทั้งวันแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ';
   var facts = '';
-  try { var ys = resolveSym_(question); if (ys) facts = factsFor_(ys); } catch (e) { console.error(e); }
+  try { var ys = resolveSym_(question); if (ys) facts = factsFor_(ys); } catch (e) { logErr_(e); }
   var sys = MOO_PERSONA + ' โหมดตอบเร็ว: ไม่ต้องค้นเว็บ ตอบสั้นไม่เกิน 500 ตัวอักษร ' +
     (facts ? 'ข้อมูลจริงล่าสุดจากระบบ (ใช้ตัวเลขนี้เท่านั้น ห้ามเดาตัวเลขอื่น): ' + facts + ' ตอบ: เทรนด์ (เทียบ EMA), RSI, จุดตัดขาดทุน/เป้า, สรุป 1 บรรทัด น่าซื้อ/รอ/ไม่น่าซื้อ และบอกวันที่ของราคา ถ้าอยากรู้ข่าวหรือพื้นฐานให้บอกว่าพิมพ์ "ละเอียด" ต่อท้ายชื่อหุ้น. ลิงก์กราฟใช้สัญลักษณ์ ' + (facts.split(' ')[0]) + ' แปลงเป็นรูปแบบ ตลาด:ชื่อย่อ'
           : 'ไม่มีข้อมูลราคาของคำถามนี้ ห้ามเดาตัวเลขราคา ถ้าถามเรื่องหุ้นให้ขอชื่อย่อหุ้นที่ชัดเจน หรือแนะนำให้พิมพ์ "ละเอียด" ต่อท้าย');
@@ -852,11 +857,11 @@ function askFast_(question, name) {
         contents: [{ role: 'user', parts: [{ text: 'คุณ' + name + ' ถามว่า: ' + question }] }], generationConfig: { maxOutputTokens: 1200, temperature: 0.3 } }) });
     if (r.getResponseCode() === 200) {
       var j = JSON.parse(r.getContentText());
-      try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { console.error(e); }
+      try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { logErr_(e); }
       var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
       var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
       if (t) return t;
-    } else console.error('fast ' + models[i] + ' ' + r.getResponseCode());
+    } else logErr_('fast ' + models[i] + ' ' + r.getResponseCode());
   }
   return askGemini_(question, name);   // สำรอง: โหมดเต็ม
 }
@@ -875,6 +880,7 @@ function askGemini_(question, name) {
   var spent = spend_().thb;
   // เหลือเผื่อ 10% กันค่าประมาณคลาดเคลื่อน
   if (spent >= budget * 0.9) return 'เดือนนี้หมูหยองใช้งบสมอง AI ครบแล้วครับ 🐷💤 เดือนหน้าทักมาใหม่ได้เลยครับ';
+  if (!geminiGate_()) return 'วันนี้หมูหยองตอบคำถามครบจำนวนรวมของทั้งวันแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ';
   var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm');
   // ใช้รุ่นฉลาดสุด (Pro) จนใช้งบถึงครึ่งหนึ่ง แล้วค่อยเปลี่ยนเป็นรุ่น Flash ที่ถูกกว่า
   var smart = prop_('GEMINI_MODEL', 'gemini-3.1-pro-preview');
@@ -898,7 +904,7 @@ function askGemini_(question, name) {
       });
       if (r.getResponseCode() === 200) {
         var j = JSON.parse(r.getContentText());
-        try { addSpend_(models[i], j.usageMetadata || {}, pass === 0); } catch (e) { console.error(e); }
+        try { addSpend_(models[i], j.usageMetadata || {}, pass === 0); } catch (e) { logErr_(e); }
         var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
         var t = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
         if (t) { console.log('ตอบด้วย ' + models[i] + (pass === 0 ? ' + ค้นเว็บ' : '')); return t; }
@@ -917,7 +923,7 @@ function replyLine_(token, texts) {
     headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') },
     payload: JSON.stringify({ replyToken: token, messages: texts.map(function (t) { return { type: 'text', text: t }; }) })
   });
-  if (r.getResponseCode() !== 200) console.error('reply ' + r.getResponseCode() + ' ' + r.getContentText());
+  if (r.getResponseCode() !== 200) logErr_('reply ' + r.getResponseCode() + ' ' + r.getContentText());
 }
 
 function logChat_(name, q, a) {
@@ -938,7 +944,7 @@ function testGemini() {
 function setupRichMenu() {
   var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok };
   var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/richmenu.png?t=' + Date.now(), { muteHttpExceptions: true });
-  if (img.getResponseCode() !== 200) { console.error('โหลดภาพเมนูไม่ได้ ' + img.getResponseCode()); return; }
+  if (img.getResponseCode() !== 200) { logErr_('โหลดภาพเมนูไม่ได้ ' + img.getResponseCode()); return; }
   var body = {
     size: { width: 2500, height: 843 }, selected: true, name: 'moo-yong-menu-v1', chatBarText: 'เมนูหมูหยอง 🐷',
     areas: [
@@ -948,11 +954,45 @@ function setupRichMenu() {
     ]
   };
   var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu', { method: 'post', contentType: 'application/json', headers: H, payload: JSON.stringify(body), muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) { console.error('สร้างเมนูไม่สำเร็จ ' + r.getResponseCode() + ' ' + r.getContentText()); return; }
+  if (r.getResponseCode() !== 200) { logErr_('สร้างเมนูไม่สำเร็จ ' + r.getResponseCode() + ' ' + r.getContentText()); return; }
   var id = JSON.parse(r.getContentText()).richMenuId;
   var u = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/richmenu/' + id + '/content', { method: 'post', contentType: 'image/png', headers: H, payload: img.getBlob().getBytes(), muteHttpExceptions: true });
-  if (u.getResponseCode() !== 200) { console.error('อัปโหลดภาพไม่สำเร็จ ' + u.getResponseCode() + ' ' + u.getContentText()); return; }
+  if (u.getResponseCode() !== 200) { logErr_('อัปโหลดภาพไม่สำเร็จ ' + u.getResponseCode() + ' ' + u.getContentText()); return; }
   var d = UrlFetchApp.fetch('https://api.line.me/v2/bot/user/all/richmenu/' + id, { method: 'post', headers: H, muteHttpExceptions: true });
   console.log('ตั้งริชเมนูเริ่มต้น ' + d.getResponseCode() + ' id=' + id);
   PropertiesService.getScriptProperties().setProperty('RICHMENU_ID', id);
 }
+
+
+/* ================= 🛡 ความปลอดภัย: เพดาน Gemini รวมต่อวัน + แจ้งเตือนอีเมลเมื่อมี error ================= */
+/** นับการเรียก Gemini ทุกคน/ทุกกลุ่ม/ตุ๊กตา รวมกันต่อวัน (GLOBAL_DAILY_LIMIT, ค่าเริ่มต้น 150) เกินแล้วคืน false */
+function geminiGate_() {
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(5000); } catch (e) {}
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+    var raw = (props.getProperty('GGATE') || '').split('|');
+    var n = raw[0] === today ? Number(raw[1] || 0) : 0;
+    var lim = Number(prop_('GLOBAL_DAILY_LIMIT', '150'));
+    if (n >= lim) { if (raw[2] !== 'warned' || raw[0] !== today) { props.setProperty('GGATE', today + '|' + n + '|warned'); notifyErr_('เพดาน Gemini รายวันเต็ม', 'เรียก Gemini ครบ ' + lim + ' ครั้งแล้ววันนี้ (GLOBAL_DAILY_LIMIT) บอทจะหยุดตอบด้วย AI จนถึงเที่ยงคืนเวลาไทย'); } return false; }
+    props.setProperty('GGATE', today + '|' + (n + 1) + '|' + (raw[0] === today ? (raw[2] || '') : ''));
+    return true;
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+/** แทน console.error: บันทึก log + ส่งอีเมลหาเจ้าของ (ไม่เกิน 1 ฉบับ/ชั่วโมง/ชนิด error) */
+function logErr_(msg) {
+  console.error(msg);
+  try { notifyErr_(String(msg).slice(0, 40), String(msg)); } catch (e) {}
+}
+function notifyErr_(type, msg) {
+  var props = PropertiesService.getScriptProperties();
+  var key = 'ERRMAIL_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, type)).slice(0, 10);
+  var last = Number(props.getProperty(key) || 0), now = Date.now();
+  if (now - last < 3600000) return;
+  props.setProperty(key, String(now));
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '🐷 หมูหยองรีเลย์: ' + type, msg + '\n\nเวลา ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm') + '\n(ส่งซ้ำชนิดเดิมได้ไม่เกิน 1 ฉบับต่อชั่วโมง)');
+}
+/** กดรันครั้งแรกเพื่ออนุญาตการส่งอีเมล + ทดสอบ */
+function testErrMail() { notifyErr_('ทดสอบแจ้งเตือน ' + Date.now(), 'นี่คืออีเมลทดสอบจากหมูหยอง ถ้าเห็นแปลว่าระบบแจ้งเตือนทำงาน'); console.log('ส่งอีเมลทดสอบแล้ว'); }
