@@ -622,6 +622,7 @@ function handleLineEvents_(payload) {
     if (!prof) return;
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
     if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO]); return; }
+    if (/^ถามหมูหยอง$/.test(q)) { replyLine_(ev.replyToken, ['ถามได้เลยครับ 🐷 พิมพ์ชื่อหุ้นมา เช่น PTT หรือ NVDA หรือถามเรื่องความรู้ เช่น "RSI คืออะไร" ก็ได้ครับ']); return; }
     if (/^(รายงาน|ข่าววันนี้|สรุปวันนี้|หมูหยองนิวส์|ขอรายงาน)/.test(q)) {   // ดึงรายงาน+คลิปล่าสุดด้วย reply (ฟรี ไม่กินโควตา push)
       replyLatestReport_(ev.replyToken); return;
     }
@@ -929,4 +930,29 @@ function logChat_(name, q, a) {
 /** กดรันเพื่อลองถาม Gemini (ดูผลใน "บันทึกการดำเนินการ") */
 function testGemini() {
   console.log(askGemini_('NVDA น่าซื้อมั้ย', 'ทดสอบ'));
+}
+
+
+/* ================= 🎛 ริชเมนู 3 ปุ่ม (ถามหมูหยอง / รายงานวันนี้ / ห้องเรียนหมูหยอง) =================
+   รันครั้งเดียว: setupRichMenu()  (ใช้ภาพ docs/richmenu.png จาก GitHub Pages; ตั้งเป็นเมนูเริ่มต้นของทุกคน, ไม่กินโควตา push) */
+function setupRichMenu() {
+  var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok };
+  var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/richmenu.png?t=' + Date.now(), { muteHttpExceptions: true });
+  if (img.getResponseCode() !== 200) { console.error('โหลดภาพเมนูไม่ได้ ' + img.getResponseCode()); return; }
+  var body = {
+    size: { width: 2500, height: 843 }, selected: true, name: 'moo-yong-menu-v1', chatBarText: 'เมนูหมูหยอง 🐷',
+    areas: [
+      { bounds: { x: 0, y: 0, width: 834, height: 843 }, action: { type: 'message', label: 'ถามหมูหยอง', text: 'ถามหมูหยอง' } },
+      { bounds: { x: 834, y: 0, width: 833, height: 843 }, action: { type: 'message', label: 'รายงานวันนี้', text: 'รายงานวันนี้' } },
+      { bounds: { x: 1667, y: 0, width: 833, height: 843 }, action: { type: 'uri', label: 'ห้องเรียนหมูหยอง', uri: LEARN_URL } }
+    ]
+  };
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu', { method: 'post', contentType: 'application/json', headers: H, payload: JSON.stringify(body), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { console.error('สร้างเมนูไม่สำเร็จ ' + r.getResponseCode() + ' ' + r.getContentText()); return; }
+  var id = JSON.parse(r.getContentText()).richMenuId;
+  var u = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/richmenu/' + id + '/content', { method: 'post', contentType: 'image/png', headers: H, payload: img.getBlob().getBytes(), muteHttpExceptions: true });
+  if (u.getResponseCode() !== 200) { console.error('อัปโหลดภาพไม่สำเร็จ ' + u.getResponseCode() + ' ' + u.getContentText()); return; }
+  var d = UrlFetchApp.fetch('https://api.line.me/v2/bot/user/all/richmenu/' + id, { method: 'post', headers: H, muteHttpExceptions: true });
+  console.log('ตั้งริชเมนูเริ่มต้น ' + d.getResponseCode() + ' id=' + id);
+  PropertiesService.getScriptProperties().setProperty('RICHMENU_ID', id);
 }
