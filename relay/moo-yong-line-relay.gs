@@ -561,6 +561,7 @@ var HOW_TO = '🐷 หมูหยอง สนอง Need ที่ปรึก
   '• ได้: ราคา เทรนด์ Stop เป้า + ลิงก์กราฟ (ทุก timeframe)\n' +
   '• ละเอียด+ข่าว: ต่อท้าย "ละเอียด"\n' +
   '• ส่งคลิปเสียงได้ (ไม่เกิน 1 นาที)\n' +
+  '• ส่งรูปได้ เช่น ภาพพอร์ตหุ้น/ข่าว หมูหยองอ่านแล้ววิเคราะห์ให้ 🖼️\n' +
   '• เรียนรู้: พิมพ์ "ความรู้" 📚 ' + LEARN_URL + '\n' +
   '(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)';
 var HOW_TO_GROUP = HOW_TO + '\n\n👥 ในกลุ่ม: แท็ก @หมูหยอง สนอง Need หรือพูดคลิปเสียงขึ้นต้น "หมูหยอง ..." แล้วถามต่อได้ 3 นาทีโดยไม่ต้องแท็กซ้ำ ไม่แท็ก = เงียบ';
@@ -614,10 +615,17 @@ function handleLineEvents_(payload) {
       if (inGroup && !tagged && !follow && !/หมู\s*หยอง/.test(tr)) return;   // กลุ่ม: ไม่พูดชื่อ = เงียบ
       viaVoice = true;
       q = tr.replace(/หมู\s*หยอง\s*(สนอง\s*need|สนองนีด)?/ig, '').trim() || tr;
+    } else if (m.type === 'image') {                                  // 🖼️ รูปภาพ: กลุ่มอ่านเฉพาะคนที่อยู่ในช่วงคุยต่อเนื่อง 3 นาที
+      if (!uid) return;
+      if (inGroup) prof = groupMemberProfile_(ev.source, uid) || { displayName: 'เพื่อนในกลุ่ม' };
+      if (!imageQuotaOk_(uid)) { if (st === 'user') replyLine_(ev.replyToken, ['วันนี้ส่งรูปให้หมูหยองอ่านครบโควตาแล้วครับ 🐷💤 พรุ่งนี้ส่งมาใหม่ได้เลยครับ']); return; }
+      try { handleImage_(ev, m, uid, prof); } catch (errI) { logErr_('อ่านรูป ' + errI); replyLine_(ev.replyToken, ['ขอโทษครับ 🙏 หมูหยองอ่านรูปไม่สำเร็จ ลองส่งใหม่อีกสักครู่นะครับ']); }
+      if (inGroup) markFollow_(ev.source, uid);
+      return;
     } else if (m.type === 'text') {
       q = stripMention_(m).slice(0, 1000);
     } else {
-      if (st === 'user') replyLine_(ev.replyToken, ['หมูหยองอ่านได้ข้อความตัวอักษรกับข้อความเสียงนะครับ 🐷 พิมพ์หรือพูดชื่อหุ้นมาได้เลยครับ']);
+      if (st === 'user') replyLine_(ev.replyToken, ['หมูหยองอ่านได้ข้อความตัวอักษร ข้อความเสียง และรูปภาพนะครับ 🐷 พิมพ์ พูด หรือส่งรูปมาได้เลยครับ']);
       return;
     }
     if (inGroup) prof = groupMemberProfile_(ev.source, uid) || (uid ? { displayName: 'เพื่อนในกลุ่ม' } : null);
@@ -627,6 +635,18 @@ function handleLineEvents_(payload) {
     if (/^ถามหมูหยอง$/.test(q)) { replyLine_(ev.replyToken, ['ถามได้เลยครับ 🐷 พิมพ์ชื่อหุ้นมา เช่น PTT หรือ NVDA หรือถามเรื่องความรู้ เช่น "RSI คืออะไร" ก็ได้ครับ']); return; }
     if (/^(รายงาน|ข่าววันนี้|สรุปวันนี้|หมูหยองนิวส์|ขอรายงาน)/.test(q)) {   // ดึงรายงาน+คลิปล่าสุดด้วย reply (ฟรี ไม่กินโควตา push)
       replyLatestReport_(ev.replyToken); return;
+    }
+    if (/^(ลืมรูป|ล้างรูป)/.test(q)) { CacheService.getScriptCache().remove(imgKey_(ev.source, uid)); replyLine_(ev.replyToken, ['ลืมรูปเมื่อกี้แล้วครับ 🐷 ถามเรื่องใหม่ได้เลยครับ']); return; }
+    var imgCtx = imageContext_(ev.source, uid);                      // 🖼️ เพิ่งส่งรูปมาไม่เกิน 15 นาที → สั่งงานต่อจากรูปได้
+    if (imgCtx && !/^[A-Za-z][A-Za-z0-9.\-]{0,9}$/.test(q)) {
+      if (!chatQuotaOk_(uid)) { replyLine_(ev.replyToken, ['วันนี้หมูหยองตอบคุณ ' + prof.displayName + ' ครบโควตาแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ']); return; }
+      var ai;
+      try { ai = analyzeImageText_(imgCtx, prof.displayName, q); } catch (errA) { logErr_(errA); ai = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองสั่งใหม่อีกสักครู่นะครับ'; }
+      ai = '🖼️ ' + (viaVoice ? '🎤 ได้ยินว่า "' + q + '" (จากรูปล่าสุด)\n\n' : '(จากรูปล่าสุด)\n\n') + ai;
+      replyLine_(ev.replyToken, splitLong_(ai).slice(0, 5));
+      if (inGroup) markFollow_(ev.source, uid);
+      try { logChat_(prof.displayName + ' 🖼️', q, ai); } catch (errL) { logErr_(errL); }
+      return;
     }
     var TEACH = /คืออะไร|คืออะไร|คือไร|คืออ|อธิบาย|หมายความ|แปลว่า|ต่างกัน|อ่านยังไง|ดูยังไง|ใช้ยังไง.+|ทำไม|ครูหมูหยอง|ขอตัวอย่าง|สอน.{3,}|เปรียบเทียบ|งง|ไม่เข้าใจ|เริ่มยังไง|หมายถึง/;
     var teachMode = TEACH.test(q) && !/^(help|ใช้ยังไง)$/i.test(q) && q.length > 4;
@@ -1000,3 +1020,147 @@ function notifyErr_(type, msg) {
 }
 /** ทดสอบการแจ้งเตือน (ใช้โควตา LINE 1 ข้อความ) */
 function testErrMail() { notifyErr_('ทดสอบแจ้งเตือน ' + Date.now(), 'นี่คืออีเมลทดสอบจากหมูหยอง ถ้าเห็นแปลว่าระบบแจ้งเตือนทำงาน'); console.log('ส่งอีเมลทดสอบแล้ว'); }
+
+/* ================= 🖼️ อ่านรูปภาพ: ส่งรูป (ภาพพอร์ตหุ้น / ข่าว / ข้อความ) ให้หมูหยองอ่านแล้ววิเคราะห์ =================
+ * 1) โหลดรูปจาก LINE → Gemini (Flash) ถอดตัวหนังสือ + ถ้าเป็นพอร์ตหุ้นจัดเป็นตาราง (ปิดเลขบัญชี/ชื่อจริง)
+ * 2) ถ้าเป็นพอร์ต: ดึงราคา/EMA/RSI/ATR จริงของแต่ละตัว (Yahoo) คำนวณน้ำหนัก % แล้ววิเคราะห์ตามกฎหมูหยอง
+ *    ถ้าเป็นข้อความอื่น: สรุปใจความ + ประเด็นลงทุน
+ * 3) จำข้อความจากรูปไว้ 15 นาที พิมพ์หรือพูดสั่งต่อได้ เช่น "ตัวไหนควรตัดขาดทุน" (พิมพ์ "ลืมรูป" เพื่อล้าง)
+ * ส่งหลายรูปพร้อมกัน (สูงสุด 5) จะรวมอ่านเป็นชุดเดียว | โควตา IMAGE_DAILY_LIMIT (ค่าเริ่มต้น 20 รูป/คน/วัน)
+ * ค่าใช้จ่ายโดยประมาณ ~0.5–1 บาท/รูป (นับรวมในงบ GEMINI_BUDGET_THB เดิม)
+ */
+var IMG_MEMORY_SEC = 900;
+
+function imageQuotaOk_(uid) {
+  var limit = Number(prop_('IMAGE_DAILY_LIMIT', '20'));
+  var key = 'IMGQ_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd') + '_' + uid;
+  var c = CacheService.getScriptCache(), n = Number(c.get(key) || '0');
+  if (n >= limit) return false;
+  c.put(key, String(n + 1), 21600);
+  return true;
+}
+function imgKey_(src, uid) { return 'IMG_' + (src.groupId || src.roomId || '') + '_' + uid; }
+function imageContext_(src, uid) { return uid ? CacheService.getScriptCache().get(imgKey_(src, uid)) : null; }
+
+/** เรียก Gemini แบบทั่วไป (ไล่รุ่นตามลำดับ) คืนข้อความ หรือ '' */
+function geminiCall_(models, sys, parts, maxTok, temp) {
+  var apiKey = prop_('GEMINI_KEY', '');
+  if (!apiKey || spend_().thb >= Number(prop_('GEMINI_BUDGET_THB', '300')) * 0.9) return '';
+  if (!geminiGate_()) return '';
+  for (var i = 0; i < models.length; i++) {
+    var body = { contents: [{ role: 'user', parts: parts }], generationConfig: { maxOutputTokens: maxTok, temperature: temp } };
+    if (sys) body.systemInstruction = { parts: [{ text: sys }] };
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': apiKey }, payload: JSON.stringify(body) });
+    if (r.getResponseCode() === 200) {
+      var j = JSON.parse(r.getContentText());
+      try { addSpend_(models[i], j.usageMetadata || {}, false); } catch (e) { logErr_(e); }
+      var ps = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      var t = ps.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').replace(/\*\*/g, '').trim();
+      if (t) return t;
+    } else console.log('gemini ' + models[i] + ' ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 150));
+  }
+  return '';
+}
+
+/** โหลดรูปจาก LINE แล้วถอดข้อความ คืน null ถ้าโหลดไม่ได้, '' ถ้าอ่านไม่ออก */
+function readImage_(msgId) {
+  var r = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/message/' + encodeURIComponent(msgId) + '/content', {
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { logErr_('โหลดรูปไม่ได้ ' + r.getResponseCode()); return null; }
+  var blob = r.getBlob();
+  return readImageBlob_(blob.getBytes(), blob.getContentType() || 'image/jpeg');
+}
+function readImageBlob_(bytes, mime) {
+  var prompt = 'อ่านตัวหนังสือทั้งหมดในรูปนี้ให้ครบและตรงตามจริง (ไทย/อังกฤษ/ตัวเลข) ห้ามเดาหรือเติมตัวเลขที่มองไม่เห็น ตัวไหนอ่านไม่ชัดให้เขียน (?) ' +
+    'ปิดบังข้อมูลส่วนตัว: เลขบัญชี เลขบัตร เบอร์โทร อีเมล ชื่อ-นามสกุลจริง ให้แทนด้วย xxx ' +
+    'บรรทัดแรกต้องเป็น "ประเภท: พอร์ตหุ้น" ถ้ารูปเป็นพอร์ต/รายการหุ้นหรือกองทุนที่ถือ/หน้าแอปโบรกเกอร์ ไม่งั้นเป็น "ประเภท: อื่นๆ" ' +
+    'ถ้าเป็นพอร์ตหุ้น: เขียนบรรทัดละ 1 ตัว รูปแบบ ชื่อย่อ | จำนวน | ต้นทุนเฉลี่ย | ราคาล่าสุด | มูลค่าตลาด | กำไรขาดทุน% (ช่องที่ไม่มีให้ใส่ -) ' +
+    'ชื่อย่อหุ้นเขียนเป็นภาษาอังกฤษตัวพิมพ์ใหญ่ แล้วต่อท้ายด้วยยอดรวม/เงินสด/กำลังซื้อถ้ามี ' +
+    'ถ้าไม่ใช่พอร์ต: เขียนข้อความในรูปตามลำดับที่อ่าน (ตารางให้คั่นด้วย |) ถ้าไม่มีตัวหนังสือให้บรรยายรูปสั้นๆ 1 บรรทัด ตอบเฉพาะผลที่อ่านได้ ไม่ต้องวิเคราะห์';
+  var parts = [{ text: prompt }, { inline_data: { mime_type: mime, data: Utilities.base64Encode(bytes) } }];
+  return geminiCall_(['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'], '', parts, 3000, 0);
+}
+
+function num_(s) { var x = parseFloat(String(s || '').replace(/[,\s฿%+]/g, '')); return isFinite(x) ? x : NaN; }
+
+/** แยกตารางพอร์ตจากข้อความที่ถอดได้ + น้ำหนัก % + ข้อมูลกราฟจริงของแต่ละตัว */
+function portfolioFacts_(txt) {
+  var rows = [];
+  String(txt).split('\n').forEach(function (line) {
+    var c = line.split('|').map(function (x) { return x.trim(); });
+    if (c.length < 4 || !/^[A-Z][A-Z0-9.\-&]{0,11}$/.test(c[0])) return;
+    var qty = num_(c[1]), last = num_(c[3]), val = num_(c[4]);
+    if (isNaN(val) && !isNaN(qty) && !isNaN(last)) val = qty * last;
+    rows.push({ sym: c[0], qty: qty, avg: num_(c[2]), last: last, val: val, pl: num_(c[5]) });
+  });
+  if (!rows.length) return '';
+  var tot = rows.reduce(function (s, r) { return s + (isNaN(r.val) ? 0 : r.val); }, 0);
+  var cash = 0, m = String(txt).match(/(เงินสด|Cash|กำลังซื้อ|Buying Power|Line Available)[^0-9\-]*([\d,]+\.?\d*)/i);
+  if (m) cash = num_(m[2]) || 0;
+  var base = tot + cash;
+  rows.sort(function (a, b) { return (b.val || 0) - (a.val || 0); });
+  var out = ['มูลค่าหุ้นรวม ≈ ' + Math.round(tot).toLocaleString() + (cash ? ' + เงินสด ' + Math.round(cash).toLocaleString() : '') + ' (คำนวณจากรูป)'];
+  rows.slice(0, 10).forEach(function (r, i) {
+    var w = base > 0 && !isNaN(r.val) ? (r.val / base * 100).toFixed(1) + '%' : '?';
+    var line = r.sym + ': น้ำหนัก ' + w + (isNaN(r.pl) ? '' : ' | กำไร/ขาดทุน ' + r.pl + '%') + (isNaN(r.avg) ? '' : ' | ทุน ' + r.avg);
+    if (i < 8) { try { var ys = resolveSym_(r.sym); var f = ys ? factsFor_(ys) : ''; line += f ? ' || ' + f : ' || (ไม่มีข้อมูลกราฟ)'; } catch (e) { line += ' || (ดึงกราฟไม่ได้)'; } }
+    out.push(line);
+  });
+  if (rows.length > 10) out.push('และอีก ' + (rows.length - 10) + ' ตัว');
+  return out.join('\n');
+}
+
+/** วิเคราะห์ข้อความจากรูป: พอร์ตหุ้น → เช็กกฎหมูหยอง, อื่นๆ → สรุป | instruction = คำสั่งเพิ่มเติม (ถ้ามี) */
+function analyzeImageText_(txt, name, instruction) {
+  var isPort = /ประเภท:\s*พอร์ต/.test(txt);
+  var facts = '';
+  if (isPort) { try { facts = portfolioFacts_(txt); } catch (e) { logErr_('portfolioFacts ' + e); } }
+  var now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd MMM yyyy HH:mm');
+  var sys = MOO_PERSONA + ' วันเวลาตอนนี้ (ไทย): ' + now + ' ตอนนี้ผู้ใช้ส่ง "รูปภาพ" มา ระบบถอดตัวหนังสือในรูปให้แล้วด้านล่าง ตอบได้ยาวขึ้นไม่เกิน 1,500 ตัวอักษร ' +
+    'ใช้เฉพาะตัวเลขจากรูปและข้อมูลกราฟจริงที่ให้ ห้ามเดาตัวเลขอื่น ห้ามทวนเลขบัญชีหรือข้อมูลส่วนตัว ไม่ต้องใส่ลิงก์กราฟ ' +
+    (isPort ? 'นี่คือพอร์ตหุ้น วิเคราะห์ตามลำดับ: 1) ภาพรวมพอร์ต (กำไร/ขาดทุนรวม จำนวนตัว กระจุกกลุ่มไหน) ' +
+      '2) เช็กกฎหมูหยอง: ตัวไหนน้ำหนักเกิน 30% ให้เตือน, ตัวที่ราคาต่ำกว่า EMA200 หรือหลุดจุด Stop 1.5×ATR ให้เตือนเรื่องตัดขาดทุน, ตัวที่ขาขึ้น (เหนือ EMA50/200) ให้บอกว่าถือต่อได้พร้อมจุด Stop ' +
+      '3) ไล่รายตัวสั้นๆ บรรทัดละตัว: ชื่อ น้ำหนัก เทรนด์ RSI และ ถือต่อ/ระวัง/พิจารณาลด ' +
+      '4) สรุป 3 สิ่งที่ควรทำต่อ เป็นข้อคิดให้เจ้าของตัดสินใจเอง ห้ามสั่งซื้อขาย ' +
+      (facts ? '\nข้อมูลคำนวณจากระบบ (เชื่อถือได้กว่าการคิดเอง): \n' + facts : '\n(ดึงตารางพอร์ตไม่ได้ ให้วิเคราะห์จากข้อความในรูปเท่าที่มี และบอกว่าข้อมูลกราฟไม่ครบ)')
+      : 'นี่ไม่ใช่พอร์ตหุ้น: สรุปใจความสำคัญเป็นข้อๆ แล้วบอกว่าเกี่ยวกับการลงทุนอย่างไร (ถ้าเกี่ยว) ถ้าเป็นข่าวหุ้นให้บอกว่าข่าวดีหรือร้ายต่อหุ้นตัวไหน ');
+  var ask = (instruction ? 'คุณ' + name + ' สั่งว่า: ' + instruction : 'คุณ' + name + ' ส่งรูปนี้มาให้วิเคราะห์') + '\n\nข้อความจากรูป:\n' + txt;
+  var t = geminiCall_(['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'], sys, [{ text: ask }], 3000, 0.3);
+  return t || ('📝 หมูหยองอ่านได้ว่า:\n' + txt.replace(/^ประเภท:.*\n?/, '').slice(0, 1500) + '\n\n(ตอนนี้วิเคราะห์ต่อไม่ได้ ลองพิมพ์สั่งใหม่อีกสักครู่นะครับ)');
+}
+
+/** จัดการข้อความรูปภาพจาก LINE (รองรับส่งหลายรูปพร้อมกัน) */
+function handleImage_(ev, m, uid, prof) {
+  var c = CacheService.getScriptCache(), key = imgKey_(ev.source, uid);
+  var txt = readImage_(m.id);
+  if (txt === null) { replyLine_(ev.replyToken, ['หมูหยองเปิดรูปนี้ไม่ได้ครับ 🙏 ลองส่งใหม่อีกครั้งนะครับ']); return; }
+  var set = (m.imageSet && Number(m.imageSet.total) > 1) ? m.imageSet : null;
+  if (set) {
+    var lock = LockService.getScriptLock(), all = null;
+    try { lock.waitLock(20000); } catch (e) {}
+    try {
+      var sk = key + '_SET_' + set.id, o = JSON.parse(c.get(sk) || '{}');
+      o[set.index] = txt || '(รูปนี้อ่านไม่ออก)';
+      c.put(sk, JSON.stringify(o).slice(0, 95000), 600);
+      if (Object.keys(o).length >= Number(set.total)) all = Object.keys(o).sort(function (a, b) { return a - b; }).map(function (k) { return o[k]; });
+    } finally { try { lock.releaseLock(); } catch (e) {} }
+    if (!all) return;                                                  // รอรูปที่เหลือในชุดก่อน
+    var port = all.some(function (t) { return /ประเภท:\s*พอร์ต/.test(t); });
+    txt = (port ? 'ประเภท: พอร์ตหุ้น\n' : '') + all.map(function (t, i) { return '--- รูปที่ ' + (i + 1) + ' ---\n' + t.replace(/^ประเภท:.*\n?/, ''); }).join('\n');
+  }
+  if (!txt) { replyLine_(ev.replyToken, ['หมูหยองอ่านตัวหนังสือในรูปไม่ออกครับ 🙏 ลองแคปให้ชัดขึ้น หรือซูมเฉพาะส่วนที่ต้องการนะครับ']); return; }
+  c.put(key, txt.slice(0, 20000), IMG_MEMORY_SEC);
+  var ans = analyzeImageText_(txt, prof.displayName, '');
+  ans = '🖼️ หมูหยองอ่านรูปแล้วครับ\n\n' + ans + '\n\n💬 สั่งต่อได้ใน 15 นาที (พิมพ์หรือส่งเสียง) เช่น "ตัวไหนควรตัดขาดทุน" หรือ "ถ้ามีเงินเพิ่ม 50,000 ควรเฉลี่ยตัวไหน"';
+  replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
+  try { logChat_(prof.displayName + ' 🖼️', '(รูปภาพ) ' + txt.slice(0, 300), ans); } catch (e) { logErr_(e); }
+}
+
+/** ทดสอบส่วนวิเคราะห์ (ไม่ต้องส่งรูปจริง): กดรันแล้วดูผลใน "บันทึกการดำเนินการ" */
+function testImageAnalyze() {
+  var sample = 'ประเภท: พอร์ตหุ้น\nPTT | 1000 | 34.50 | 33.25 | 33,250 | -3.62\nCPALL | 500 | 55.00 | 58.75 | 29,375 | 6.82\nNVDA | 10 | 120 | 180 | 1,800 | 50\nเงินสด 10,000';
+  var t0 = Date.now();
+  console.log(portfolioFacts_(sample));
+  console.log('---\n' + analyzeImageText_(sample, 'ทดสอบ', '') + '\n(' + (Date.now() - t0) + ' ms)');
+}
