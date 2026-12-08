@@ -1268,14 +1268,14 @@ function quick_(ys) {
 function fmt_(x) { return x >= 1000 ? x.toLocaleString('en-US', { maximumFractionDigits: 0 }) : x >= 100 ? x.toFixed(1) : x.toFixed(2); }
 function marketOverview_() {
   var c = CacheService.getScriptCache(), hit = c.get('MKT_OV'); if (hit) return hit;
-  var L = [['🇹🇭 SET', '^SET.BK'], ['🇺🇸 S&P500', '^GSPC'], ['💻 Nasdaq', '^NDX'], ['🥇 ทองคำ', 'GC=F'], ['₿ BTC', 'BTC-USD'], ['💵 ดอลลาร์/บาท', 'THB=X'], ['🛢 น้ำมัน', 'CL=F']];
+  var L = [['🇹🇭 SET', '^SET.BK', '^SET50.BK'], ['🇺🇸 S&P500', '^GSPC'], ['💻 Nasdaq', '^NDX'], ['🥇 ทองคำ', 'GC=F'], ['₿ BTC', 'BTC-USD'], ['💵 ดอลลาร์/บาท', 'THB=X'], ['🛢 น้ำมัน', 'CL=F']];
   var out = ['🌏 ภาพรวมตลาดตอนนี้'];
   L.forEach(function (x) {
     try {
-      var k = quick_(x[1]); if (!k) { out.push(x[0] + ': ดึงข้อมูลไม่ได้'); return; }
+      var k = quick_(x[1]) || (x[2] ? quick_(x[2]) : null); if (!k) return;
       var tr = k.last > k.e50 && (isNaN(k.e200) || k.e50 > k.e200) ? '🟢 ขาขึ้น' : k.last < k.e50 && (isNaN(k.e200) || k.e50 < k.e200) ? '🔴 ขาลง' : '🟡 แกว่ง';
       out.push(x[0] + ' ' + fmt_(k.last) + ' (' + (k.chg >= 0 ? '+' : '') + k.chg.toFixed(2) + '%) ' + tr);
-    } catch (e) { out.push(x[0] + ': ดึงข้อมูลไม่ได้'); }
+    } catch (e) {}
   });
   out.push('\nขาขึ้น = ราคาเหนือเส้นเฉลี่ย 50 วัน และ 50 วันอยู่เหนือ 200 วัน\nข้อมูลราคาปิดล่าสุดจาก Yahoo (อาจช้า 15 นาที) ถามต่อได้ เช่น "ทองน่าซื้อไหม"');
   var t = out.join('\n'); c.put('MKT_OV', t, 900); return t;
