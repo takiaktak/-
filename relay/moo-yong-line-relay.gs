@@ -1307,7 +1307,7 @@ function testMenuButtons() { console.log(marketOverview_()); console.log(topPick
 
 /** ริชเมนู 8 ปุ่ม (4×2): ถามหมูหยอง / รายงานวันนี้ / ปรึกษาพอร์ต / หุ้นเด่นวันนี้ / ภาพรวมตลาด / คำนวณไม้ / ห้องเรียน / วิธีใช้ */
 function setupRichMenu8() {
-  var file = prop_('RICHMENU_IMG', 'richmenu-8btn.png');
+  var file = prop_('RICHMENU_IMG', 'richmenu-l5.png');
   var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok }, props = PropertiesService.getScriptProperties();
   var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/' + file + '?t=' + Date.now(), { muteHttpExceptions: true });
   if (img.getResponseCode() !== 200) { logErr_('โหลดภาพเมนูไม่ได้ ' + img.getResponseCode()); return; }
