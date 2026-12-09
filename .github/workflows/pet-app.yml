@@ -31,6 +31,9 @@ jobs:
       - name: smoke test (install silently, launch, screenshot)
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          function Shot($f) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save("$PWD\$f"); $bmp.Dispose() }
+          Shot "before.png"
           $ins = Start-Process -Wait -PassThru -FilePath "pet-app/dist/MooYong-Windows-Setup.exe" -ArgumentList "/S"
           Write-Host "installer exit: $($ins.ExitCode)"
           Start-Sleep -Seconds 10
@@ -42,16 +45,16 @@ jobs:
           Start-Sleep -Seconds 25
           $p = Get-Process MooYong -ErrorAction SilentlyContinue
           Write-Host "processes: $($p.Count)"
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$PWD\smoke.png"); Write-Host "screen $($b.Width)x$($b.Height)"
+          Shot "smoke.png"
+          $a = [System.Drawing.Bitmap]::FromFile("$PWD\before.png"); $c = [System.Drawing.Bitmap]::FromFile("$PWD\smoke.png"); $n = 0; $minx = 99999; $miny = 99999; $maxx = 0; $maxy = 0
+          for ($y = 0; $y -lt $c.Height; $y += 2) { for ($x = 0; $x -lt $c.Width; $x += 2) { if ($a.GetPixel($x,$y).ToArgb() -ne $c.GetPixel($x,$y).ToArgb()) { $n++; if ($x -lt $minx) {$minx=$x}; if ($y -lt $miny) {$miny=$y}; if ($x -gt $maxx) {$maxx=$x}; if ($y -gt $maxy) {$maxy=$y} } } }
+          Write-Host "screen $($c.Width)x$($c.Height) changed-pixels(sampled)=$n box=$minx,$miny-$maxx,$maxy"
+          $c.Dispose(); $a.Dispose()
           Get-ChildItem "$env:APPDATA\MooYong" -ErrorAction SilentlyContinue | Format-Table Name, Length
           if ($p.Count -lt 1) { throw "MooYong is not running" }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: win-smoke, path: smoke.png }
+        with: { name: win-smoke, path: '*.png' }
       - name: upload
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         shell: bash
