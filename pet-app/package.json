@@ -1,6 +1,6 @@
 {
   "name": "moo-yong-pet",
-  "version": "1.14.2",
+  "version": "1.14.3",
   "description": "ตุ๊กตาหมูหยอง 3 มิติ เดินเล่นบนหน้าจอ คลิกเพื่อถามตอบ",
   "main": "main.js",
   "author": "moo-yong",
@@ -10,8 +10,7 @@
   },
   "devDependencies": {
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8",
-    "resedit": "^2.0.3"
+    "electron-builder": "^25.1.8"
   },
   "build": {
     "appId": "com.mooyong.pet",
@@ -54,8 +53,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "MooYong-Windows-Setup.${ext}",
-      "signAndEditExecutable": false
+      "artifactName": "MooYong-Windows-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -69,7 +67,6 @@
         "th_TH"
       ],
       "language": "1054"
-    },
-    "afterPack": "build/afterPack.js"
+    }
   }
 }
