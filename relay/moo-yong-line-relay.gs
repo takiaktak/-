@@ -1582,3 +1582,28 @@ function testReportRecipients() {
     headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ messages: [rptFlex_()] }) });
   console.log('validate ' + r.getResponseCode() + ' ' + r.getContentText());
 }
+
+/** 👑 ริชเมนูแอดมิน (เฉพาะ LINE ของ LINE_TO): 8 ปุ่มเดิม + แถวล่าง รออนุมัติ / คนรับรายงาน / ดูรหัส — รันครั้งเดียว */
+function setupAdminRichMenu() {
+  var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok }, props = PropertiesService.getScriptProperties(), owner = prop_('LINE_TO', '');
+  var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/' + prop_('RICHMENU_ADMIN_IMG', 'richmenu-admin.png') + '?t=' + Date.now(), { muteHttpExceptions: true });
+  if (img.getResponseCode() !== 200) { logErr_('โหลดภาพเมนูแอดมินไม่ได้ ' + img.getResponseCode()); return; }
+  var top = ['ถามหมูหยอง', 'รายงานวันนี้', 'ปรึกษาพอร์ต', 'หุ้นเด่นวันนี้', 'ภาพรวมตลาด', 'คำนวณไม้', 'ห้องเรียน', 'วิธีใช้'];
+  var areas = top.map(function (t, i) {
+    return { bounds: { x: (i % 4) * 625, y: Math.floor(i / 4) * 562, width: 625, height: 562 }, action: t === 'ห้องเรียน' ? { type: 'uri', label: t, uri: LEARN_URL } : { type: 'message', label: t, text: t } };
+  });
+  ['รออนุมัติ', 'คนรับรายงาน', 'ดูรหัส'].forEach(function (t, i) {
+    areas.push({ bounds: { x: i * 833, y: 1124, width: i === 2 ? 834 : 833, height: 562 }, action: { type: 'message', label: t, text: t } });
+  });
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu', { method: 'post', contentType: 'application/json', headers: H, muteHttpExceptions: true,
+    payload: JSON.stringify({ size: { width: 2500, height: 1686 }, selected: true, name: 'moo-yong-admin', chatBarText: 'เมนูแอดมิน 👑', areas: areas }) });
+  if (r.getResponseCode() !== 200) { logErr_('สร้างเมนูแอดมินไม่สำเร็จ ' + r.getResponseCode() + ' ' + r.getContentText()); return; }
+  var id = JSON.parse(r.getContentText()).richMenuId;
+  var u = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/richmenu/' + id + '/content', { method: 'post', contentType: 'image/png', headers: H, payload: img.getBlob().getBytes(), muteHttpExceptions: true });
+  if (u.getResponseCode() !== 200) { logErr_('อัปโหลดภาพเมนูแอดมินไม่สำเร็จ ' + u.getResponseCode()); return; }
+  var l = UrlFetchApp.fetch('https://api.line.me/v2/bot/user/' + owner + '/richmenu/' + id, { method: 'post', headers: H, muteHttpExceptions: true });
+  console.log('ผูกเมนูแอดมินกับเจ้าของ ' + l.getResponseCode() + ' id=' + id);
+  var old = props.getProperty('RICHMENU_ADMIN_ID');
+  if (l.getResponseCode() === 200 && old && old !== id) UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu/' + old, { method: 'delete', headers: H, muteHttpExceptions: true });
+  if (l.getResponseCode() === 200) props.setProperty('RICHMENU_ADMIN_ID', id);
+}
