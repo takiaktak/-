@@ -567,6 +567,7 @@ var HOW_TO = '🐷 หมูหยอง สนอง Need ที่ปรึก
   '• ส่งคลิปเสียงได้ (ไม่เกิน 1 นาที)\n' +
   '• ส่งรูปได้ เช่น ภาพพอร์ตหุ้น/ข่าว หมูหยองอ่านแล้ววิเคราะห์ให้ 🖼️\n' +
   '• เรียนรู้: พิมพ์ "ความรู้" 📚 ' + LEARN_URL + '\n' +
+  '• ใช้ iPad/คอม ไม่เห็นเมนูด้านล่าง: พิมพ์ "เมนู" 📱\n' +
   '(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)';
 var HOW_TO_GROUP = HOW_TO + '\n\n👥 ในกลุ่ม: แท็ก @หมูหยอง สนอง Need หรือพูดคลิปเสียงขึ้นต้น "หมูหยอง ..." แล้วถามต่อได้ 3 นาทีโดยไม่ต้องแท็กซ้ำ ไม่แท็ก = เงียบ';
 var DOWNLOAD_URL = 'https://takiaktak.github.io/-/download.html';
@@ -643,6 +644,7 @@ function handleLineEvents_(payload) {
     if (/^(ถามหมูหยอง|รายงานวันนี้|ปรึกษาพอร์ต|ภาพรวมตลาด|หุ้นเด่นวันนี้|คำนวณไม้|วิธีใช้|เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q) || /^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) ctxClear_(ev.source, uid);   // ริชเมนู/คำสั่งใหม่ = เริ่มบทสนทนาใหม่
     if (/^(เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q)) { replyLine_(ev.replyToken, ['เริ่มเรื่องใหม่แล้วครับ 🐷 ถามมาได้เลยครับ']); return; }
     if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO, DOWNLOAD_MSG]); return; }
+    if (/^(เมนู|เมนูหมูหยอง|menu)$/i.test(q)) { ctxClear_(ev.source, uid); replyFlex_(ev.replyToken, [menuFlex_()]); return; }   // 📱 iPad/คอม ไม่มีริชเมนู
     if (/^(ดาวน์โหลด|ดาวโหลด|ติดตั้ง|ตุ๊กตาหมูหยอง|หมูหยองบนคอม|download)/i.test(q)) { replyLine_(ev.replyToken, [DOWNLOAD_MSG]); return; }
     if (/^ภาพรวมตลาด$/.test(q)) { replyLine_(ev.replyToken, [marketOverview_()]); return; }          // 🌏 ริชเมนู (ฟรี ไม่ใช้ AI)
     if (/^หุ้นเด่นวันนี้$/.test(q)) { replyLine_(ev.replyToken, [topPicks_()]); return; }              // ⭐ ริชเมนู (ฟรี)
@@ -1496,4 +1498,36 @@ function approvedUsers_() {
     if (k.indexOf('ACC_U') !== 0) return false;
     try { var v = JSON.parse(all[k]); return v && v.s === 'ok' && active[k.slice(4)]; } catch (e) { return false; }
   }).map(function (k) { return k.slice(4); });
+}
+
+/** 📱 เมนูแบบการ์ด (Flex) สำหรับ iPad / LINE บนคอม ที่ไม่แสดงริชเมนู: พิมพ์ "เมนู" */
+function menuFlex_() {
+  var items = [['💬', 'ถามหมูหยอง', '#b3264a'], ['📰', 'รายงานวันนี้', '#1f4fa3'], ['💼', 'ปรึกษาพอร์ต', '#11795a'], ['⭐', 'หุ้นเด่นวันนี้', '#c98a0b'],
+    ['🌏', 'ภาพรวมตลาด', '#5b3a9e'], ['🧮', 'คำนวณไม้', '#c4502e'], ['🎓', 'ห้องเรียน', '#d07a14'], ['❓', 'วิธีใช้', '#4b5563']];
+  function cell(it) {
+    var act = it[1] === 'ห้องเรียน' ? { type: 'uri', label: it[1], uri: LEARN_URL } : { type: 'message', label: it[1], text: it[1] };
+    return { type: 'box', layout: 'vertical', flex: 1, backgroundColor: '#f5e6c4', borderColor: '#b08d4a', borderWidth: '2px', cornerRadius: '14px',
+      paddingAll: '10px', spacing: 'xs', action: act, contents: [
+        { type: 'text', text: it[0], size: 'xxl', align: 'center' },
+        { type: 'text', text: it[1], size: 'sm', weight: 'bold', align: 'center', color: '#3a2a14', wrap: true },
+        { type: 'box', layout: 'vertical', height: '4px', backgroundColor: it[2], cornerRadius: '2px', contents: [] }] };
+  }
+  var rows = [];
+  for (var i = 0; i < items.length; i += 2) rows.push({ type: 'box', layout: 'horizontal', spacing: 'md', contents: [cell(items[i]), cell(items[i + 1])] });
+  rows.push({ type: 'text', text: '💻 ดาวน์โหลดหมูหยองลงคอม: พิมพ์ "ดาวน์โหลด"', size: 'xs', color: '#d9c49a', wrap: true, align: 'center' });
+  return { type: 'flex', altText: 'เมนูหมูหยอง 🐷', contents: { type: 'bubble', size: 'mega',
+    styles: { body: { backgroundColor: '#2b2520' } },
+    body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '14px', contents: [
+      { type: 'text', text: '🐷 เมนูหมูหยอง', weight: 'bold', size: 'lg', color: '#f5e6c4', align: 'center' }].concat(rows) } } };
+}
+function replyFlex_(token, msgs) {
+  var r = UrlFetchApp.fetch(LINE_REPLY_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ replyToken: token, messages: msgs }) });
+  if (r.getResponseCode() !== 200) logErr_('replyFlex ' + r.getResponseCode() + ' ' + r.getContentText());
+}
+/** กดรันเพื่อเช็กว่าการ์ดเมนูถูกรูปแบบ LINE (ไม่ส่งจริง) */
+function testMenuFlex() {
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/validate/reply', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ messages: [menuFlex_()] }) });
+  console.log('validate เมนู ' + r.getResponseCode() + ' ' + r.getContentText());
 }
