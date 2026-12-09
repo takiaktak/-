@@ -362,7 +362,7 @@ function sendDailyClip() {
   var texts = splitLong_(String(ep.text || '🎙️ หมูหยองนิวส์ประจำวัน')).slice(0, 4); // เหลือช่องให้คลิป 1 กล่อง
   var messages = texts.map(function (t) { return { type: 'text', text: t }; });
   messages.push({ type: 'video', originalContentUrl: base + ep.video, previewImageUrl: base + ep.preview });
-  var res = pushMessages_(messages);
+  var res = sendToRecipients_(messages);                                         // เจ้าของ + เพื่อนที่เลือก
   if (res.code === 200) { props.setProperty('CLIP_SENT_DATE', today); console.log('ส่งหมูหยองนิวส์ ' + today + ' แล้ว'); try { broadcastDaily_(); } catch (e) { logErr_(e); } }
   else logErr_('ส่งคลิปไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
@@ -518,10 +518,7 @@ function sendMorningReport() {
   var ep = JSON.parse(r.getContentText());
   if (ep.date !== today) { console.log('รายงานเช้ายังไม่พร้อม (ล่าสุด ' + ep.date + ')'); return; }
   var msgs = splitLong_(String(ep.text || '')).slice(0, 5).map(function (t) { return { type: 'text', text: t }; });
-  var res = null;
-  var allDay = prop_('MORNING_TO_ALL', '2026-12-09');                          // 📣 ผู้ใช้สั่งทดลองส่งให้เพื่อนทุกคนเฉพาะ 9 ธ.ค. 2569 ('on' = ทุกวัน)
-  if (allDay === 'on' || allDay === today) res = broadcastMorning_(msgs);
-  if (!res || res.code !== 200) res = pushMessages_(msgs);                       // สำรอง: ส่งเฉพาะเจ้าของ
+  var res = sendToRecipients_(msgs);                                             // 📣 เจ้าของ + เพื่อนที่แอดมินเลือก (พิมพ์ "คนรับรายงาน")
   if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว (' + (res.mode || 'เจ้าของ') + ')'); }
   else logErr_('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
@@ -533,7 +530,7 @@ function morningTick() {
   if (props.getProperty('MORNING_SENT_DATE') === today) return;
   if (hm >= 1000) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
   if (hm >= 1010 && props.getProperty('MORNING_SENT_DATE') !== today && props.getProperty('MORNING_DELAY_DATE') !== today) {
-    var r = pushMessages_([{ type: 'text', text: '⏳ รายงานเช้าวันนี้ล่าช้านิดหนึ่งค่ะ 🐷 หมูหยองกำลังตามอยู่ ได้แล้วจะส่งให้ทันที' }]);
+    var r = pushMessages_([{ type: 'text', text: '⏳ รายงานเช้าวันนี้ล่าช้านิดหนึ่งครับ 🐷 หมูหยองกำลังตามอยู่ ได้แล้วจะส่งให้ทันที' }]);
     if (r.code === 200) props.setProperty('MORNING_DELAY_DATE', today);
   }
 }
@@ -1341,21 +1338,21 @@ function setupRichMenu8() {
 
 
 /** 📣 ส่งรายงานเช้าให้เพื่อนที่อนุมัติแล้วด้วย LINE multicast (1 ข้อความ/คน/วัน นับโควตา) — เช็กโควตาก่อน ถ้าไม่พอคืน null ให้ส่งเฉพาะเจ้าของ */
-function broadcastMorning_(msgs) {
+function broadcastMorning_(msgs, idsIn) {
   var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') };
   try {
     var q = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota', { headers: H, muteHttpExceptions: true }).getContentText());
     var used = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota/consumption', { headers: H, muteHttpExceptions: true }).getContentText()).totalUsage || 0;
-    var ids = approvedUsers_();                             // 🔐 ส่งเฉพาะเพื่อนที่แอดมินอนุมัติแล้ว (ไม่ใช้ broadcast)
+    var ids = idsIn || approvedUsers_();                    // 🔐 ส่งเฉพาะรายชื่อที่กำหนด (ไม่ใช้ broadcast)
     if (!ids.length) return null;
     var friends = ids.length;
     var left = q.type === 'limited' ? Number(q.value) - used : 1e9;
     var day = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd')), dim = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
-    var need = friends + (dim - day) * 2 + 10;              // เผื่อคลิปเย็น/แจ้งเตือนของเจ้าของถึงสิ้นเดือน
+    var need = friends + (dim - day) * 2 * friends + 10;              // เผื่อคลิปเย็น/แจ้งเตือนของเจ้าของถึงสิ้นเดือน
     if (left < need) {
       if (prop_('MORNING_QUOTA_WARN', '') !== Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM')) {
         PropertiesService.getScriptProperties().setProperty('MORNING_QUOTA_WARN', Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM'));
-        pushMessages_([{ type: 'text', text: '⚠️ โควตา LINE เดือนนี้เหลือ ' + left + ' ข้อความ แต่เพื่อนที่อนุมัติมี ' + friends + ' คน หมูหยองเลยส่งรายงานเช้าให้เจ้าของคนเดียวไปก่อนครับ' }]);
+        pushMessages_([{ type: 'text', text: '⚠️ โควตา LINE เดือนนี้เหลือ ' + left + ' ข้อความ แต่เพื่อนที่อนุมัติมี ' + friends + ' คน หมูหยองเลยส่งรายงานให้เจ้าของคนเดียวไปก่อนครับ ลดคนรับได้ที่คำสั่ง "คนรับรายงาน"' }]);
       }
       console.log('โควตาไม่พอ broadcast: เหลือ ' + left + ' ต้องการ ' + need); return null;
     }
@@ -1365,7 +1362,7 @@ function broadcastMorning_(msgs) {
       if (r.getResponseCode() !== 200) break;
     }
     console.log('multicast รายงานเช้า ' + r.getResponseCode() + ' (เพื่อนที่อนุมัติ ' + friends + ' คน, โควตาเหลือ ' + left + ')');
-    return { code: r.getResponseCode(), body: r.getContentText(), mode: 'เพื่อนที่อนุมัติ ' + friends + ' คน' };
+    return { code: r.getResponseCode(), body: r.getContentText(), mode: 'ผู้รับ ' + friends + ' คน' };
   } catch (e) { logErr_('broadcastMorning ' + e); return null; }
 }
 function testMorningQuota() { var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') };
@@ -1425,6 +1422,7 @@ function accOwnerCmd_(ev, q) {   // คืน true ถ้าเป็นคำ�
     UrlFetchApp.fetch(LINE_REPLY_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ replyToken: tk, messages: msgs }) });
     return true;
   }
+  if (/^(คนรับรายงาน|ผู้รับรายงาน|เลือกคนรับรายงาน)$/.test(q)) { replyFlex_(tk, [rptFlex_()]); return true; }
   if (/^ดูรหัส$/.test(q)) { replyLine_(tk, ['🔑 รหัสเข้าใช้หมูหยองตอนนี้: ' + (prop_('ACCESS_CODE', '') || '(ยังไม่ได้ตั้ง)') + '\nส่งรหัสนี้ให้เพื่อนที่อยากให้ใช้ได้เลย\nเปลี่ยนรหัส: พิมพ์ "ตั้งรหัส ตามด้วยรหัสใหม่"']); return true; }
   var sm = q.match(/^ตั้งรหัส\s+(\S{4,20})$/);
   if (sm) { props.setProperty('ACCESS_CODE', sm[1]); replyLine_(tk, ['🔑 ตั้งรหัสเข้าใช้ใหม่แล้วครับ: ' + sm[1] + '\n(คนที่อนุมัติไปแล้วยังใช้ได้ตามเดิม)']); return true; }
@@ -1437,7 +1435,14 @@ function accessGate_(ev) {
   var src = ev.source || {}, owner = prop_('LINE_TO', ''), uid = src.userId || '';
   var isOwner = uid && uid === owner;
   if (ev.type === 'postback') {
-    var data = String((ev.postback || {}).data || ''), pm = data.match(/^acc=(ok|no)&id=([A-Za-z0-9]+)$/);
+    var data = String((ev.postback || {}).data || ''), rp = data.match(/^rpt=(1|0)&id=(U[A-Za-z0-9]+)$/);
+    if (rp) {
+      if (!isOwner) return true;
+      if (rp[2] !== owner) PropertiesService.getScriptProperties().setProperty('RPT_' + rp[2], rp[1]);
+      replyFlex_(ev.replyToken, [rptFlex_()]);
+      return true;
+    }
+    var pm = data.match(/^acc=(ok|no)&id=([A-Za-z0-9]+)$/);
     if (!pm) return false;
     if (!isOwner) return true;
     var v = accGet_(pm[2]) || {};
@@ -1530,4 +1535,50 @@ function testMenuFlex() {
   var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/validate/reply', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ messages: [menuFlex_()] }) });
   console.log('validate เมนู ' + r.getResponseCode() + ' ' + r.getContentText());
+}
+
+/* ===== 📬 เลือกคนรับรายงานเช้า + คลิปเย็น (แอดมินพิมพ์ "คนรับรายงาน") ===== */
+function approvedList_() {   // [{id, n}] เพื่อนที่อนุมัติแล้วและยังเป็นเพื่อนอยู่ (ไม่รวมแอดมิน)
+  var owner = prop_('LINE_TO', ''), names = {}, rows = destSheet_().getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) names[rows[i][0]] = rows[i][4] || '';
+  var all = PropertiesService.getScriptProperties().getProperties();
+  return approvedUsers_().filter(function (id) { return id !== owner; }).map(function (id) {
+    var v = {}; try { v = JSON.parse(all['ACC_' + id] || '{}'); } catch (e) {}
+    return { id: id, n: v.n || names[id] || 'เพื่อน', on: all['RPT_' + id] === '1' };
+  });
+}
+function reportRecipients_() {
+  var owner = prop_('LINE_TO', ''), ids = owner ? [owner] : [];
+  approvedList_().forEach(function (x) { if (x.on) ids.push(x.id); });
+  return ids;
+}
+/** ส่งรายงานให้เจ้าของ + เพื่อนที่เลือก (multicast) ถ้าโควตาไม่พอส่งเฉพาะเจ้าของ */
+function sendToRecipients_(msgs) {
+  var ids = reportRecipients_();
+  if (ids.length > 1) { var r = broadcastMorning_(msgs, ids); if (r && r.code === 200) return r; }
+  return pushMessages_(msgs);
+}
+function rptFlex_() {
+  var list = approvedList_().slice(0, 20), on = list.filter(function (x) { return x.on; }).length, n = on + 1;
+  var rows = list.map(function (x) {
+    return { type: 'box', layout: 'horizontal', spacing: 'sm', alignItems: 'center', contents: [
+      { type: 'text', text: (x.on ? '✅ ' : '⬜ ') + String(x.n).slice(0, 24), size: 'sm', color: '#3a2a14', flex: 5, wrap: true },
+      { type: 'button', style: x.on ? 'secondary' : 'primary', color: x.on ? '#e6d0a8' : '#8a6a2e', height: 'sm', flex: 3,
+        action: { type: 'postback', label: x.on ? 'ปิด' : 'เปิดรับ', data: 'rpt=' + (x.on ? '0' : '1') + '&id=' + x.id, displayText: (x.on ? 'ปิดรายงาน ' : 'เปิดรายงาน ') + String(x.n).slice(0, 20) } }] };
+  });
+  if (!rows.length) rows = [{ type: 'text', text: 'ยังไม่มีเพื่อนที่อนุมัติครับ', size: 'sm', color: '#3a2a14' }];
+  return { type: 'flex', altText: '📬 เลือกคนรับรายงาน', contents: { type: 'bubble', size: 'mega',
+    body: { type: 'box', layout: 'vertical', spacing: 'md', backgroundColor: '#f5e6c4', paddingAll: '14px', contents: [
+      { type: 'text', text: '📬 คนรับรายงานเช้า + คลิปเย็น', weight: 'bold', size: 'md', color: '#3a2a14', wrap: true },
+      { type: 'text', text: 'แอดมินได้เสมอ · เลือกเพื่อนเพิ่มได้ด้านล่าง', size: 'xs', color: '#7a5a22', wrap: true },
+      { type: 'separator', color: '#b08d4a' }].concat(rows).concat([
+      { type: 'separator', color: '#b08d4a' },
+      { type: 'text', text: 'ตอนนี้ส่ง ' + n + ' คน ใช้โควตาประมาณ ' + (n * 2) + ' ข้อความ/วัน (~' + (n * 60) + '/เดือน จากฟรี 300)', size: 'xs', color: '#7a5a22', wrap: true }]) } } };
+}
+/** กดรันเพื่อดูรายชื่อคนรับรายงาน + เช็กรูปแบบการ์ด */
+function testReportRecipients() {
+  console.log(JSON.stringify(approvedList_().map(function (x) { return x.n + (x.on ? ' ✅' : ' ⬜'); })));
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/validate/reply', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ messages: [rptFlex_()] }) });
+  console.log('validate ' + r.getResponseCode() + ' ' + r.getContentText());
 }
