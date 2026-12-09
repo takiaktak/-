@@ -4,6 +4,7 @@
 // - ถามตอบผ่าน Google Apps Script เดิม (?pet=) ไม่มีรหัสลับในแอป
 const { app, BrowserWindow, Menu, Tray, nativeImage, screen, ipcMain, globalShortcut, net, shell } = require('electron');
 const path = require('path');
+const { synth } = require('./edgetts');
 const fs = require('fs');
 
 const RELAY = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
@@ -118,6 +119,13 @@ ipcMain.on('open-chat', openChat);
 ipcMain.on('close-chat', () => setMode('pet'));
 ipcMain.on('set-style', (_e, k) => { if (STYLES[k]) { cfg.style = k; saveCfg(); buildTray(); } });
 ipcMain.on('set-sound', (_e, s) => { cfg.sound = !!s; saveCfg(); });
+// เสียงพ่อหนุ่ม: เสียงผู้ชายนิวัฒน์ ความเร็ว -10% ระดับเสียง -4Hz เหมือนคลิปห้องเรียนหมูหยอง
+ipcMain.handle('tts', async (_e, text) => {
+  const t = String(text || '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/[*_#`>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500);
+  if (!t) return null;
+  for (let i = 0; i < 2; i++) { try { return await synth(t, { voice: 'th-TH-NiwatNeural', rate: '-10%', pitch: '-4Hz' }); } catch (e) { console.log('tts', e.message); } }
+  return null;
+});
 ipcMain.handle('ask', async (_e, text) => {
   try {
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);   // รอไม่เกิน 25 วินาที

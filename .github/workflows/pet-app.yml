@@ -28,6 +28,11 @@ jobs:
           npm install --no-audit --no-fund
           npx electron-builder --win nsis --x64 --publish never
           ls -la dist
+      - name: voice test (male Niwat voice like the lessons)
+        working-directory: pet-app
+        shell: bash
+        continue-on-error: true
+        run: node -e "require('./edgetts.js').synth('สวัสดีครับ ผมพ่อหนุ่มหัวหยอง').then(b=>console.log('TTS OK bytes',b.length)).catch(e=>{console.log('TTS FAIL',e.message);process.exit(1)})"
       - name: smoke test (install silently, launch, screenshot)
         shell: pwsh
         run: |

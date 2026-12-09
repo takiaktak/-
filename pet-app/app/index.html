@@ -1,5 +1,5 @@
 <!doctype html><html lang="th"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:">
 <title>หมูหยอง</title>
 <style>
 html,body{margin:0;height:100%;background:transparent;color:#fff;font-family:-apple-system,system-ui,"Thonburi","Noto Sans Thai",sans-serif;overflow:hidden;user-select:none}
@@ -197,7 +197,7 @@ buildStyles();
 let mode = 'pet'; var camLift = 0;
 function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; const lift = typeof camLift === 'number' ? camLift : 0; cam.position.set(0, 2.4 + lift, 11.5); cam.lookAt(0, 1.6 + lift, 0); cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(cv); resize();
-function setMode(m) { mode = m; document.body.classList.toggle('chat', m === 'chat'); if (m === 'chat') { targetYaw = 0; setTimeout(() => $('q').focus(), 60); } else { speechSynthesis.cancel(); } resize(); wake(1000); }
+function setMode(m) { mode = m; document.body.classList.toggle('chat', m === 'chat'); if (m === 'chat') { targetYaw = 0; setTimeout(() => $('q').focus(), 60); } else { stopVoice(); } resize(); wake(1000); }
 
 // ---------- เมาส์: คลิกทะลุ / ลาก / คลิกเปิดแชท ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -280,27 +280,41 @@ wake(1500);
 
 // ---------- ถามตอบ ----------
 let soundOn = true;
-function say(txt) { if (!soundOn || !window.speechSynthesis) { speaking = true; setTimeout(() => speaking = false, Math.min(8000, txt.length * 60)); return; }
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = 'th-TH'; u.pitch = act === A.pig ? 1.4 : 1.25; u.rate = .95;
+// แบบพ่อหนุ่ม: พูดลงท้ายครับ และใช้เสียงผู้ชายเดียวกับห้องเรียนหมูหยอง
+const isBoyNow = () => !!(STY[style] && STY[style].isBoy);
+const boyify = t => String(t).replace(/ค่ะ|คะ(?=[\s!?.,~)…]|$)/g, 'ครับ').replace(/ดิฉัน/g, 'ผม').replace(/หมูหยองคลิกให้แล้ว/g, 'คลิกให้แล้ว').replace(/🐷/g, '👦');
+let voiceAudio = null, sayId = 0;
+function stopVoice() { sayId++; if (voiceAudio) { try { voiceAudio.pause(); } catch (e) {} voiceAudio = null; } if (window.speechSynthesis) speechSynthesis.cancel(); speaking = false; }
+async function sayBoy(txt) { const id = ++sayId; think = true;
+  let buf = null; try { buf = await moo.tts(txt); } catch (e) {} think = false;
+  if (id !== sayId) return;
+  if (!buf || !buf.byteLength) return sayLocal(txt);
+  const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' })); const au = new Audio(url); voiceAudio = au;
+  au.onplay = () => speaking = true; au.onended = au.onerror = () => { speaking = false; URL.revokeObjectURL(url); if (voiceAudio === au) voiceAudio = null; };
+  au.play().catch(() => { speaking = false; sayLocal(txt); }); }
+function say(txt) { if (soundOn && isBoyNow() && window.moo && moo.tts) { stopVoice(); return sayBoy(txt); } return sayLocal(txt); }
+function sayLocal(txt) { if (!soundOn || !window.speechSynthesis) { speaking = true; setTimeout(() => speaking = false, Math.min(8000, txt.length * 60)); return; }
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = 'th-TH'; u.pitch = act === A.pig ? 1.4 : isBoyNow() ? .8 : 1.25; u.rate = .95;
   const v = speechSynthesis.getVoices().find(v => /^th/i.test(v.lang)); if (v) u.voice = v; u.onstart = () => speaking = true; u.onend = u.onerror = () => speaking = false; speechSynthesis.speak(u); }
-async function ask(text) { text = (text || '').trim(); if (!text) return; asked = true; q.value = ''; bub.textContent = '🐷 ขอคิดแป๊บนะคะ...'; think = true; jump = .6;
+async function ask(text) { text = (text || '').trim(); if (!text) return; asked = true; q.value = ''; bub.textContent = isBoyNow() ? '🤔 ขอคิดแป๊บนะครับ...' : '🐷 ขอคิดแป๊บนะคะ...'; think = true; jump = .6;
   const a = await moo.ask(text); think = false;
   bub.textContent = a === null ? 'ต่อสัญญาณไม่ได้ค่ะ เช็กอินเทอร์เน็ตแล้วลองใหม่นะคะ 🐷' : (a || 'ขอโทษค่ะ หมูหยองไม่ได้ยินคำตอบ ลองใหม่นะคะ');
+  if (isBoyNow()) bub.textContent = boyify(bub.textContent);
   bub.scrollTop = 0; say(bub.textContent); }
 $('go').onclick = () => ask(q.value);
 q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) ask(q.value); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'chat') moo.closeChat(); });
 $('x').onclick = () => moo.closeChat();
-$('snd').onclick = () => { soundOn = !soundOn; $('snd').textContent = soundOn ? '🔊' : '🔇'; if (!soundOn) speechSynthesis.cancel(); moo.setSound(soundOn); };
+$('snd').onclick = () => { soundOn = !soundOn; $('snd').textContent = soundOn ? '🔊' : '🔇'; if (!soundOn) stopVoice(); moo.setSound(soundOn); };
 // ไมค์: ใช้ "การป้อนตามคำบอก" ของ Mac (ภาษาไทยได้ ไม่เสียเงิน) พูดใส่ช่องพิมพ์ได้เลย
-$('mic').onclick = () => { speechSynthesis.cancel(); q.focus(); asked = true;
+$('mic').onclick = () => { stopVoice(); q.focus(); asked = true;
   bub.textContent = (window.moo && moo.platform === 'win32') ? '🎤 วิธีพูดถามหมูหยอง (Windows)\n\n1) คลิกช่องพิมพ์ด้านล่าง (คลิกให้แล้วครับ)\n2) กดปุ่ม Windows ⊞ ค้างไว้ แล้วกดตัว H\n3) พูดภาษาไทยได้เลย คำพูดจะกลายเป็นตัวหนังสือ\n4) พูดจบ กด Enter ส่งคำถาม\n\nถ้าพูดไทยไม่ได้: เปิด การตั้งค่า > เวลาและภาษา > ภาษาและภูมิภาค แล้วเพิ่มภาษาไทย' : '🎤 วิธีพูดถามหมูหยอง\n\n1) คลิกช่องพิมพ์ด้านล่าง (หมูหยองคลิกให้แล้วค่ะ)\n2) กดปุ่มไมค์ 🎤 บนคีย์บอร์ด (ปุ่ม F5) หรือกดปุ่ม 🌐 / fn สองครั้งเร็วๆ\n3) พูดภาษาไทยได้เลย คำพูดจะกลายเป็นตัวหนังสือ\n4) พูดจบ กด Enter ส่งคำถามค่ะ\n\nถ้ากดแล้วไม่มีอะไรขึ้น: เปิด ตั้งค่าระบบ > คีย์บอร์ด > การป้อนตามคำบอก ให้เปิดไว้ และเลือกภาษาไทยนะคะ'; };
 
 moo.on('init', v => { if (v.styles) { STYLES = v.styles; buildStyles(); } applyStyle(v.style); soundOn = v.sound !== false; $('snd').textContent = soundOn ? '🔊' : '🔇'; });
 moo.on('walk', v => { walking = v; });
 moo.on('mode', setMode);
 moo.on('style', k => applyStyle(k));
-moo.on('sound', v => { soundOn = v !== false; $('snd').textContent = soundOn ? '🔊' : '🔇'; if (!soundOn) speechSynthesis.cancel(); });
+moo.on('sound', v => { soundOn = v !== false; $('snd').textContent = soundOn ? '🔊' : '🔇'; if (!soundOn) stopVoice(); });
 if (!window.moo) { applyStyle(location.search.slice(1) || 'boy'); if (location.hash === '#chat') setMode('chat'); if (location.hash === '#walk') walking = 1; }
 })();
 </script></body></html>

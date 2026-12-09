@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('moo', {
   setStyle: k => ipcRenderer.send('set-style', k),
   setSound: s => ipcRenderer.send('set-sound', s),
   ask: text => ipcRenderer.invoke('ask', text),
+  tts: text => ipcRenderer.invoke('tts', text),
   petMenu: () => ipcRenderer.send('pet-menu'),
   on: (ch, fn) => { if (['init', 'walk', 'mode', 'style', 'sound'].includes(ch)) ipcRenderer.on(ch, (_e, v) => fn(v)); }
 });

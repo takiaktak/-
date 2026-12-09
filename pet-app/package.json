@@ -1,6 +1,6 @@
 {
   "name": "moo-yong-pet",
-  "version": "1.14.4",
+  "version": "1.15.0",
   "description": "ตุ๊กตาหมูหยอง 3 มิติ เดินเล่นบนหน้าจอ คลิกเพื่อถามตอบ",
   "main": "main.js",
   "author": "moo-yong",
@@ -18,6 +18,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "edgetts.js",
       "package.json",
       "app/**"
     ],
@@ -63,5 +64,8 @@
       "shortcutName": "MooYong",
       "runAfterFinish": true
     }
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
   }
 }
