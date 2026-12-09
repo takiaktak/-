@@ -131,6 +131,7 @@ ipcMain.handle('ask', async (_e, text) => {
 
 // ---------- ไอคอนบนแถบเมนูด้านบนจอ ----------
 function trayIcon() {
+  if (process.platform !== 'darwin') { const w = nativeImage.createFromPath(path.join(__dirname, 'app', 'trayWin.png')); if (!w.isEmpty()) return w; }
   const img = nativeImage.createFromPath(path.join(__dirname, 'app', 'trayTemplate.png'));
   if (!img.isEmpty()) { img.setTemplateImage(true); return img; }
   return nativeImage.createEmpty();
@@ -180,7 +181,8 @@ app.whenReady().then(() => {
   if (!cfg.loginSet) { try { app.setLoginItemSettings({ openAtLogin: true }); } catch (e) {} cfg.loginSet = true; saveCfg(); }   // เปิดเครื่องใหม่ก็กลับมาเอง (ปิดได้ในเมนู)
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
   create();
-  try { const ti = trayIcon(); tray = new Tray(ti); if (ti.isEmpty()) tray.setTitle('🐷'); tray.setToolTip('หมูหยอง'); buildTray(); } catch (e) {}
+  try { const ti = trayIcon(); tray = new Tray(ti); if (ti.isEmpty()) tray.setTitle('🐷'); tray.setToolTip('หมูหยอง'); buildTray();
+    if (process.platform === 'win32') tray.on('click', () => { if (userHidden) showPet(); else if (mode === 'chat') setMode('pet'); else setMode('chat'); }); } catch (e) {}
   try { globalShortcut.register('CommandOrControl+Shift+Y', () => { if (userHidden) { showPet(); return; } if (mode === 'chat' && win && win.isFocused()) setMode('pet'); else openChat(); }); } catch (e) {}
   // เดิน/ลาก = อัปเดตทุก 33ms, ยืนนิ่ง = เช็กแค่ทุก 250ms (ประหยัดแบต)
   let tickN = 0; setInterval(() => { tickN++; if (vx || Math.abs(cur) > .02 || dragging || tickN % 8 === 0) tick(); }, 33);

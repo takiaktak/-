@@ -1,33 +1,48 @@
 name: build-pet-app
 on:
   workflow_dispatch:
-  push:
-    paths: ['pet-app/**', '.github/workflows/pet-app.yml']
 permissions:
   contents: write
-concurrency: build-pet-app
 jobs:
-  mac:
-    runs-on: macos-14
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: make sure release exists
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: gh release view pet-app-latest >/dev/null 2>&1 || gh release create pet-app-latest --target "$GITHUB_SHA" --title "หมูหยอง ตุ๊กตาบนหน้าจอคอม (Mac + Windows)" --notes "Mac: MooYong-Mac.dmg · Windows: MooYong-Windows-Setup.exe"
+  windows:
+    needs: release
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+        with: { node-version: 20 }
       - name: build
         working-directory: pet-app
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        shell: bash
         run: |
           npm install --no-audit --no-fund
-          npx electron-builder --mac --publish never
+          npx electron-builder --win nsis --x64 --publish never
           ls -la dist
-          codesign -dv dist/mac-universal/*.app 2>&1 | head -5 || true
-      - name: release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: upload
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        shell: bash
+        run: gh release upload pet-app-latest pet-app/dist/MooYong-Windows-Setup.exe --clobber
+  mac:
+    needs: release
+    runs-on: macos-14
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: build
+        working-directory: pet-app
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
         run: |
-          gh release delete pet-app-latest --yes --cleanup-tag || true
-          gh release create pet-app-latest pet-app/dist/MooYong-Mac.dmg \
-            --target "$GITHUB_SHA" --title "หมูหยอง ตุ๊กตาบนเดสก์ท็อป (Mac)" \
-            --notes "ดาวน์โหลด MooYong-Mac.dmg แล้วทำตามขั้นตอนในแชทหมูหยองนะคะ"
+          npm install --no-audit --no-fund
+          npx electron-builder --mac dmg --arm64 --publish never -c.mac.target=dmg
+          ls -la dist
+      - name: upload
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: gh release upload pet-app-latest pet-app/dist/MooYong-Mac.dmg --clobber

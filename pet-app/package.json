@@ -5,21 +5,71 @@
   "main": "main.js",
   "author": "moo-yong",
   "license": "MIT",
-  "scripts": { "start": "electron ." },
-  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" },
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "resedit": "^2.0.3"
+  },
   "build": {
     "appId": "com.mooyong.pet",
     "productName": "MooYong",
-    "artifactName": "MooYong-Mac.${ext}",
-    "files": ["main.js", "preload.js", "package.json", "app/**"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "app/**"
+    ],
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
       "category": "public.app-category.finance",
       "icon": "build/icon.png",
       "identity": "-",
       "hardenedRuntime": false,
-      "extendInfo": { "LSUIElement": true, "CFBundleDisplayName": "หมูหยอง" }
+      "extendInfo": {
+        "LSUIElement": true,
+        "CFBundleDisplayName": "หมูหยอง"
+      },
+      "artifactName": "MooYong-Mac.${ext}"
     },
-    "dmg": { "title": "หมูหยอง" }
+    "dmg": {
+      "title": "หมูหยอง"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "MooYong-Windows-Setup.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "หมูหยอง",
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "th_TH"
+      ],
+      "language": "1054"
+    },
+    "afterPack": "build/afterPack.js"
   }
 }
