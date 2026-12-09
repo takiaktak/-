@@ -12,7 +12,8 @@ jobs:
     steps:
       - name: make sure release exists
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
-        run: gh release view pet-app-latest >/dev/null 2>&1 || gh release create pet-app-latest --target "$GITHUB_SHA" --title "หมูหยอง ตุ๊กตาบนหน้าจอคอม (Mac + Windows)" --notes "Mac: MooYong-Mac.dmg · Windows: MooYong-Windows-Setup.exe"
+        run: |
+          gh release view pet-app-latest >/dev/null 2>&1 || gh release create pet-app-latest --target "$GITHUB_SHA" --title "หมูหยอง ตุ๊กตาบนหน้าจอคอม (Mac + Windows)" --notes "Mac = MooYong-Mac.dmg, Windows = MooYong-Windows-Setup.exe"
   windows:
     needs: release
     runs-on: windows-latest
