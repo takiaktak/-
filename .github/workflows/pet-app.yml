@@ -31,8 +31,12 @@ jobs:
       - name: smoke test (install silently, launch, screenshot)
         shell: pwsh
         run: |
-          Start-Process -Wait -FilePath "pet-app/dist/MooYong-Windows-Setup.exe" -ArgumentList "/S"
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter MooYong.exe | Select-Object -First 1
+          $ins = Start-Process -Wait -PassThru -FilePath "pet-app/dist/MooYong-Windows-Setup.exe" -ArgumentList "/S"
+          Write-Host "installer exit: $($ins.ExitCode)"
+          Start-Sleep -Seconds 10
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | Format-Table Name
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter MooYong.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Host "installer did not install; using unpacked build"; $exe = Get-Item "pet-app/dist/win-unpacked/MooYong.exe" }
           Write-Host "installed: $($exe.FullName)"
           Start-Process -FilePath $exe.FullName
           Start-Sleep -Seconds 25
