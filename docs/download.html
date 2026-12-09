@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ดาวน์โหลดหมูหยองบนหน้าจอคอม</title>
+<style>
+body{margin:0;font-family:-apple-system,"Noto Sans Thai",Tahoma,sans-serif;background:#2b2520;color:#3a2a14}
+.wrap{max-width:640px;margin:0 auto;padding:20px}
+h1{color:#f5e6c4;font-size:24px;text-align:center;margin:12px 0 4px}
+.sub{color:#d9c49a;text-align:center;font-size:15px;margin-bottom:18px}
+.card{background:linear-gradient(#faf0dc,#e6d0a8);border:3px solid #b08d4a;border-radius:20px;padding:18px;margin:14px 0}
+.card h2{margin:0 0 8px;font-size:20px}
+.btn{display:block;text-align:center;background:#8a6a2e;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:14px;border-radius:14px;margin:10px 0}
+.btn.off{background:#a89a80;pointer-events:none}
+ol{padding-left:22px;margin:6px 0;line-height:1.6}
+.note{font-size:13px;color:#7a5a22}
+</style></head><body><div class="wrap">
+<h1>🐷 หมูหยองบนหน้าจอคอม</h1>
+<div class="sub">ตุ๊กตาหมูหยองเดินเล่นบนจอ กดที่ตัวเพื่อถามหุ้นได้เลย</div>
+
+<div class="card"><h2>🍎 Mac</h2>
+<a id="mac" class="btn off" href="#">กำลังเตรียมไฟล์...</a>
+<ol><li>เปิดไฟล์ .dmg ที่โหลดมา แล้วลากหมูหยองไปใส่โฟลเดอร์ Applications</li>
+<li>เปิดครั้งแรกถ้าขึ้นว่าเปิดไม่ได้ ไปที่ การตั้งค่าระบบ › ความเป็นส่วนตัวและความปลอดภัย › กด "เปิดต่อไป" (Open Anyway)</li>
+<li>หมูหยองจะเดินอยู่มุมจอ คลิกขวาที่ตัวเพื่อซ่อนหรือปิด</li></ol></div>
+
+<div class="card"><h2>🪟 Windows</h2>
+<a id="win" class="btn off" href="#">กำลังเตรียมไฟล์...</a>
+<ol><li>ดับเบิลคลิกไฟล์ .exe ที่โหลดมา</li>
+<li>ถ้าขึ้นหน้าจอสีฟ้า "Windows protected your PC" กด "ข้อมูลเพิ่มเติม" (More info) แล้วกด "เรียกใช้ต่อไป" (Run anyway)</li>
+<li>หมูหยองจะเดินอยู่มุมจอ คลิกขวาที่ตัวเพื่อซ่อนหรือปิด</li></ol></div>
+
+<p class="note" style="color:#d9c49a;text-align:center">ไฟล์ฟรี ไม่มีโฆษณา · ข้อมูลเพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
+</div>
+<script>
+fetch('https://api.github.com/repos/takiaktak/-/releases?per_page=20').then(r=>r.json()).then(rs=>{
+  var pick=function(re){for(var i=0;i<rs.length;i++){var a=(rs[i].assets||[]).find(function(x){return re.test(x.name)});if(a)return a;}};
+  var set=function(id,a,label){var b=document.getElementById(id);if(!a){b.textContent='กำลังเตรียมไฟล์ เร็วๆ นี้';return;}
+    b.href=a.browser_download_url;b.classList.remove('off');b.textContent=label+' ('+Math.round(a.size/1048576)+' MB)';};
+  set('mac',pick(/\.dmg$/i),'⬇️ ดาวน์โหลดสำหรับ Mac');
+  set('win',pick(/\.exe$/i),'⬇️ ดาวน์โหลดสำหรับ Windows');
+}).catch(function(){['mac','win'].forEach(function(id){document.getElementById(id).textContent='โหลดรายการไฟล์ไม่ได้ ลองรีเฟรชอีกครั้ง'})});
+</script></body></html>
