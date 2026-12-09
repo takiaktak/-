@@ -569,6 +569,8 @@ var HOW_TO = '🐷 หมูหยอง สนอง Need ที่ปรึก
   '• เรียนรู้: พิมพ์ "ความรู้" 📚 ' + LEARN_URL + '\n' +
   '(เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน)';
 var HOW_TO_GROUP = HOW_TO + '\n\n👥 ในกลุ่ม: แท็ก @หมูหยอง สนอง Need หรือพูดคลิปเสียงขึ้นต้น "หมูหยอง ..." แล้วถามต่อได้ 3 นาทีโดยไม่ต้องแท็กซ้ำ ไม่แท็ก = เงียบ';
+var DOWNLOAD_URL = 'https://takiaktak.github.io/-/download.html';
+var DOWNLOAD_MSG = '💻 ดาวน์โหลดหมูหยองไปเดินเล่นบนหน้าจอคอม (Mac / Windows)\nกดที่ตัวหมูหยองเพื่อถามหุ้นได้เลย มีวิธีติดตั้งทีละขั้นในหน้านี้\n👉 ' + DOWNLOAD_URL;
 var LEARN_MSG = '📚 ห้องเรียนหมูหยอง 10 บท บทละ 1–2 นาที + คลิปสอน\n' + LEARN_URL;
 var MOO_PERSONA =
   'คุณคือ "หมูหยอง สนอง Need" (เรียกตัวเองว่าหมูหยอง) ที่ปรึกษาหุ้นน่ารัก พูดไทยเป็นกันเอง ลงท้าย "ครับ" อบอุ่นขี้เล่นนิดๆ ' +
@@ -639,7 +641,8 @@ function handleLineEvents_(payload) {
     if (!q) { replyLine_(ev.replyToken, ['เรียกหมูหยองมีอะไรครับ 🐷 แท็กแล้วพิมพ์ชื่อหุ้นต่อท้ายได้เลยครับ เช่น PTT']); return; }
     if (/^(ถามหมูหยอง|รายงานวันนี้|ปรึกษาพอร์ต|ภาพรวมตลาด|หุ้นเด่นวันนี้|คำนวณไม้|วิธีใช้|เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q) || /^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) ctxClear_(ev.source, uid);   // ริชเมนู/คำสั่งใหม่ = เริ่มบทสนทนาใหม่
     if (/^(เรื่องใหม่|เริ่มใหม่|ล้างแชท)$/.test(q)) { replyLine_(ev.replyToken, ['เริ่มเรื่องใหม่แล้วครับ 🐷 ถามมาได้เลยครับ']); return; }
-    if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO]); return; }
+    if (/^(help|ช่วยด้วย|วิธีใช้|ใช้ยังไง|ทำอะไรได้)/i.test(q)) { replyLine_(ev.replyToken, [inGroup ? HOW_TO_GROUP : HOW_TO, DOWNLOAD_MSG]); return; }
+    if (/^(ดาวน์โหลด|ดาวโหลด|ติดตั้ง|ตุ๊กตาหมูหยอง|หมูหยองบนคอม|download)/i.test(q)) { replyLine_(ev.replyToken, [DOWNLOAD_MSG]); return; }
     if (/^ภาพรวมตลาด$/.test(q)) { replyLine_(ev.replyToken, [marketOverview_()]); return; }          // 🌏 ริชเมนู (ฟรี ไม่ใช้ AI)
     if (/^หุ้นเด่นวันนี้$/.test(q)) { replyLine_(ev.replyToken, [topPicks_()]); return; }              // ⭐ ริชเมนู (ฟรี)
     if (/^คำนวณไม้$/.test(q)) {                                                                      // 🧮 ริชเมนู: รอชื่อหุ้น 10 นาที
@@ -1309,9 +1312,9 @@ function calcPosition_(sym) {
 }
 function testMenuButtons() { console.log(marketOverview_()); console.log(topPicks_()); console.log(calcPosition_('PTT')); }
 
-/** ริชเมนู 8 ปุ่ม (4×2): ถามหมูหยอง / รายงานวันนี้ / ปรึกษาพอร์ต / หุ้นเด่นวันนี้ / ภาพรวมตลาด / คำนวณไม้ / ห้องเรียน / วิธีใช้ */
+/** ริชเมนู 8 ปุ่ม (4×2): ถามหมูหยอง / รายงานวันนี้ / ปรึกษาพอร์ต / หุ้นเด่นวันนี้ / ภาพรวมตลาด / คำนวณไม้ / ห้องเรียน / วิธีใช้+ดาวน์โหลด */
 function setupRichMenu8() {
-  var file = prop_('RICHMENU_IMG', 'richmenu-l5.png');
+  var file = prop_('RICHMENU_IMG', 'richmenu-l5b.png');
   var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok }, props = PropertiesService.getScriptProperties();
   var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/' + file + '?t=' + Date.now(), { muteHttpExceptions: true });
   if (img.getResponseCode() !== 200) { logErr_('โหลดภาพเมนูไม่ได้ ' + img.getResponseCode()); return; }
