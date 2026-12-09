@@ -589,6 +589,7 @@ var MOO_PERSONA =
 function handleLineEvents_(payload) {
   (payload.events || []).forEach(function (ev) {
     try { trackDest_(ev); } catch (e) { logErr_('trackDest ' + e); }
+    try { if (accessGate_(ev)) return; } catch (eG) { logErr_('ระบบอนุมัติ ' + eG); }   // 🔐 ยังไม่อนุมัติ = ล็อก
     if (ev.type === 'follow' && ev.replyToken) {
       replyLine_(ev.replyToken, ['🎓 ยินดีต้อนรับครับ มือใหม่เริ่มที่ห้องเรียนหมูหยองก่อน ใช้เวลาไม่กี่นาที มีคลิปสอนทุกบท\n👉 ' + LEARN_URL, HOW_TO]);
       return;
@@ -1365,3 +1366,118 @@ function testMorningQuota() { var H = { Authorization: 'Bearer ' + prop_('LINE_T
   console.log(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota', { headers: H }).getContentText(), UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota/consumption', { headers: H }).getContentText());
   var d = Utilities.formatDate(new Date(Date.now() - 86400000 * 2), 'Asia/Bangkok', 'yyyyMMdd');
   console.log(UrlFetchApp.fetch('https://api.line.me/v2/bot/insight/followers?date=' + d, { headers: H, muteHttpExceptions: true }).getContentText()); }
+
+/* =====================================================================
+ * 🔐 ระบบอนุมัติ: เพื่อนใหม่ / กลุ่มใหม่ ต้องให้แอดมิน (LINE_TO) กดอนุมัติ หรือพิมพ์รหัสเข้าใช้ (ACCESS_CODE) ก่อน
+ * เปิดด้วย setupAccessGate() (เพื่อน/กลุ่มที่ใช้อยู่แล้วผ่านอัตโนมัติ) · ปิด: แอดมินพิมพ์ "ปิดระบบอนุมัติ"
+ * คำสั่งแอดมิน (แชท 1:1): รออนุมัติ / ดูรหัส / ตั้งรหัส XXXX / เปิดระบบอนุมัติ / ปิดระบบอนุมัติ
+ * ===================================================================== */
+var ACC_LOCK_MSG = '🐷 สวัสดีครับ หมูหยองเปิดให้ใช้เฉพาะเพื่อนที่แอดมินอนุมัติแล้วครับ\n\n' +
+  '✅ ถ้ามีรหัสเข้าใช้ พิมพ์รหัสส่งมาได้เลย\n⏳ หรือรอแอดมินกดอนุมัติสักครู่ หมูหยองจะแจ้งกลับเมื่อพร้อมใช้ครับ';
+function accGet_(id) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('ACC_' + id) || 'null'); } catch (e) { return null; } }
+function accSet_(id, s, name, type) {
+  var old = accGet_(id) || {};
+  PropertiesService.getScriptProperties().setProperty('ACC_' + id, JSON.stringify({ s: s, n: name || old.n || '', t: type || old.t || '', d: Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm') }));
+}
+function accName_(src) {
+  if (src.groupId) { try { var g = UrlFetchApp.fetch('https://api.line.me/v2/bot/group/' + src.groupId + '/summary', { headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, muteHttpExceptions: true }); if (g.getResponseCode() === 200) return 'กลุ่ม ' + (JSON.parse(g.getContentText()).groupName || ''); } catch (e) {} return 'กลุ่ม LINE'; }
+  if (src.roomId) return 'ห้องแชท LINE';
+  var p = lineProfile_(src.userId); return (p && p.displayName) || 'เพื่อนใหม่';
+}
+function accCard_(id, name, type) {
+  var nm = String(name || '').slice(0, 40), kind = type === 'user' ? 'เพื่อนใหม่' : 'กลุ่มใหม่';
+  return { type: 'template', altText: '🔔 ' + kind + 'ขอใช้หมูหยอง: ' + nm,
+    template: { type: 'buttons', text: ('🔔 ' + kind + 'ขอใช้หมูหยอง\n' + nm).slice(0, 160), actions: [
+      { type: 'postback', label: '✅ อนุมัติ', data: 'acc=ok&id=' + id, displayText: 'อนุมัติ ' + nm },
+      { type: 'postback', label: '❌ ไม่อนุมัติ', data: 'acc=no&id=' + id, displayText: 'ไม่อนุมัติ ' + nm } ] } };
+}
+function accNotifyOwner_(id, name, type) {   // push 1 ข้อความ (นับโควตา) จำกัด ACC_NOTIFY_LIMIT/วัน ที่เหลือดูได้ด้วยคำสั่ง "รออนุมัติ"
+  var c = CacheService.getScriptCache(), k = 'ACCN_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd'), n = Number(c.get(k) || 0);
+  if (n >= Number(prop_('ACC_NOTIFY_LIMIT', '10'))) return;
+  c.put(k, String(n + 1), 21600);
+  var to = prop_('LINE_TO', '');
+  UrlFetchApp.fetch(LINE_PUSH_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') },
+    payload: JSON.stringify({ to: to, messages: [accCard_(id, name, type)] }) });
+}
+function accPush_(to, text) {
+  UrlFetchApp.fetch(LINE_PUSH_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') },
+    payload: JSON.stringify({ to: to, messages: [{ type: 'text', text: text }] }) });
+}
+function accWaiting_() {
+  var all = PropertiesService.getScriptProperties().getProperties(), out = [];
+  Object.keys(all).forEach(function (k) { if (k.indexOf('ACC_') === 0) { try { var v = JSON.parse(all[k]); if (v && v.s === 'wait') out.push({ id: k.slice(4), n: v.n, t: v.t, d: v.d }); } catch (e) {} } });
+  return out.sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+}
+function accOwnerCmd_(ev, q) {   // คืน true ถ้าเป็นคำสั่งแอดมินที่จัดการแล้ว
+  var props = PropertiesService.getScriptProperties(), tk = ev.replyToken;
+  if (/^รออนุมัติ$/.test(q)) {
+    var w = accWaiting_();
+    if (!w.length) { replyLine_(tk, ['ไม่มีใครรออนุมัติครับ 🐷']); return true; }
+    var msgs = w.slice(0, 4).map(function (x) { return accCard_(x.id, x.n, x.t); });
+    msgs.unshift({ type: 'text', text: '⏳ รออนุมัติ ' + w.length + ' ราย' + (w.length > 4 ? ' (แสดง 4 รายล่าสุด)' : '') });
+    UrlFetchApp.fetch(LINE_REPLY_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ replyToken: tk, messages: msgs }) });
+    return true;
+  }
+  if (/^ดูรหัส$/.test(q)) { replyLine_(tk, ['🔑 รหัสเข้าใช้หมูหยองตอนนี้: ' + (prop_('ACCESS_CODE', '') || '(ยังไม่ได้ตั้ง)') + '\nส่งรหัสนี้ให้เพื่อนที่อยากให้ใช้ได้เลย\nเปลี่ยนรหัส: พิมพ์ "ตั้งรหัส ตามด้วยรหัสใหม่"']); return true; }
+  var sm = q.match(/^ตั้งรหัส\s+(\S{4,20})$/);
+  if (sm) { props.setProperty('ACCESS_CODE', sm[1]); replyLine_(tk, ['🔑 ตั้งรหัสเข้าใช้ใหม่แล้วครับ: ' + sm[1] + '\n(คนที่อนุมัติไปแล้วยังใช้ได้ตามเดิม)']); return true; }
+  if (/^ปิดระบบอนุมัติ$/.test(q)) { props.setProperty('ACCESS_GATE', 'off'); replyLine_(tk, ['🔓 ปิดระบบอนุมัติแล้ว ใครแอดหมูหยองก็ใช้ได้ทันทีครับ']); return true; }
+  if (/^เปิดระบบอนุมัติ$/.test(q)) { props.setProperty('ACCESS_GATE', 'on'); replyLine_(tk, ['🔐 เปิดระบบอนุมัติแล้ว เพื่อน/กลุ่มใหม่ต้องรออนุมัติหรือใส่รหัสก่อนครับ']); return true; }
+  return false;
+}
+/** คืน true = เหตุการณ์นี้ถูกระบบอนุมัติจัดการแล้ว (ไม่ต้องตอบต่อ) */
+function accessGate_(ev) {
+  var src = ev.source || {}, owner = prop_('LINE_TO', ''), uid = src.userId || '';
+  var isOwner = uid && uid === owner;
+  if (ev.type === 'postback') {
+    var data = String((ev.postback || {}).data || ''), pm = data.match(/^acc=(ok|no)&id=([A-Za-z0-9]+)$/);
+    if (!pm) return false;
+    if (!isOwner) return true;
+    var v = accGet_(pm[2]) || {};
+    accSet_(pm[2], pm[1]);
+    if (pm[1] === 'ok') {
+      replyLine_(ev.replyToken, ['✅ อนุมัติ ' + (v.n || '') + ' แล้วครับ']);
+      if (v.s !== 'ok') accPush_(pm[2], '🎉 แอดมินอนุมัติแล้วครับ ใช้หมูหยองได้เลย\nพิมพ์ชื่อหุ้น เช่น PTT หรือกดเมนูด้านล่างได้เลยครับ 🐷');
+    } else replyLine_(ev.replyToken, ['❌ ไม่อนุมัติ ' + (v.n || '') + ' แล้วครับ หมูหยองจะเงียบกับรายนี้ (ถ้าเปลี่ยนใจ ส่งรหัสเข้าใช้ให้เขาพิมพ์ได้ครับ)']);
+    return true;
+  }
+  var m = ev.message || {}, q = m.type === 'text' ? String(stripMention_(m) || '').trim() : '';
+  if (isOwner && src.type === 'user') return (ev.type === 'message' && q) ? accOwnerCmd_(ev, q) : false;
+  if (prop_('ACCESS_GATE', 'off') !== 'on') return false;
+  if (ev.type === 'unfollow' || ev.type === 'leave' || ev.type === 'memberJoined' || ev.type === 'memberLeft') return false;
+  var id = src.groupId || src.roomId || uid; if (!id) return true;
+  var type = src.groupId ? 'group' : src.roomId ? 'room' : 'user';
+  var st = accGet_(id);
+  if (st && st.s === 'ok') return false;
+  if (ev.type === 'follow' || ev.type === 'join') {
+    var nm = accName_(src);
+    if (!st || st.s !== 'no') { if (!st) accSet_(id, 'wait', nm, type); if (!st) accNotifyOwner_(id, nm, type); }
+    if (ev.replyToken) replyLine_(ev.replyToken, [ACC_LOCK_MSG]);
+    return true;
+  }
+  if (ev.type !== 'message' || !ev.replyToken) return true;
+  var code = prop_('ACCESS_CODE', ''), c = CacheService.getScriptCache(), tk = 'ACCT_' + (uid || id);
+  if (q && code) {
+    var tries = Number(c.get(tk) || 0);
+    if (tries < 5 && q.toLowerCase() === code.toLowerCase()) {
+      accSet_(id, 'ok', (st && st.n) || accName_(src), type);
+      replyLine_(ev.replyToken, ['🎉 รหัสถูกต้อง ใช้หมูหยองได้เลยครับ', type === 'user' ? HOW_TO : HOW_TO_GROUP]);
+      return true;
+    }
+    if (st && st.s === 'wait' && /^\S{4,20}$/.test(q)) c.put(tk, String(tries + 1), 21600);   // กันเดารหัส: ผิดได้ 5 ครั้ง/6 ชม.
+  }
+  if (st && st.s === 'no') return true;   // ไม่อนุมัติ = เงียบ
+  if (!st) { var nm2 = accName_(src); accSet_(id, 'wait', nm2, type); accNotifyOwner_(id, nm2, type); }
+  var inGroup = type !== 'user';
+  if (!inGroup || mentionsMe_(m)) { var lk = 'ACCL_' + (uid || id) + '_' + id; if (!c.get(lk)) { c.put(lk, '1', 3600); replyLine_(ev.replyToken, [ACC_LOCK_MSG]); } }
+  return true;
+}
+/** รันครั้งเดียว: เปิดระบบอนุมัติ — เพื่อน/กลุ่มที่ใช้อยู่ (ชีต "ปลายทาง") ผ่านอัตโนมัติ, ตั้งรหัสสุ่ม 6 หลักถ้ายังไม่มี */
+function setupAccessGate() {
+  var props = PropertiesService.getScriptProperties(), n = 0;
+  destList_().forEach(function (d) { var st = accGet_(d.id); if (!st || st.s !== 'no') { accSet_(d.id, 'ok', (st && st.n) || '', d.type); n++; } });
+  var owner = prop_('LINE_TO', ''); if (owner) accSet_(owner, 'ok', 'แอดมิน', 'user');
+  if (!prop_('ACCESS_CODE', '')) props.setProperty('ACCESS_CODE', String(Math.floor(100000 + Math.random() * 900000)));
+  props.setProperty('ACCESS_GATE', 'on');
+  console.log('เปิดระบบอนุมัติแล้ว: ผ่านอัตโนมัติ ' + n + ' ปลายทาง + แอดมิน | ดูรหัสได้โดยพิมพ์ "ดูรหัส" ในแชท LINE กับหมูหยอง');
+}
