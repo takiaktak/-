@@ -1,6 +1,9 @@
 name: build-pet-app
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/pet-windows]
+    paths: ['pet-app/**', '.github/workflows/pet-app.yml']
 permissions:
   contents: write
 jobs:
