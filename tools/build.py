@@ -51,6 +51,38 @@ def tts(text,out):
     raw=out+'.raw.mp3'; gTTS(text,lang='th').save(raw)
     # gTTS is slow-ish and plain: speed up a bit and brighten for a cute anchor tone
     subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','asetrate=24000*0.92,aresample=24000,atempo=0.95'),out],check=True)
+import re as _re
+STYLE=os.environ.get('NEWS_STYLE','sent-join')   # raw | sent | sent-join
+GAP=float(os.environ.get('SENT_GAP','0.38'))
+def split_sentences(text):
+    # explicit breaks win: "|" or newline written by the script author
+    if '|' in text or '\n' in text:
+        return [x.strip() for x in text.replace('|','\n').split('\n') if x.strip()]
+    # otherwise group space-separated phrases into sentences of a natural length
+    out=[]; cur=[]
+    for ph in text.split():
+        cur.append(ph)
+        n=sum(len(x) for x in cur)
+        if ph.endswith('ครับ') or n>=int(os.environ.get('SENT_MIN','28')):
+            out.append(' '.join(cur)); cur=[]
+    if cur:
+        if out and sum(len(x) for x in cur)<10: out[-1]+=' '+' '.join(cur)
+        else: out.append(' '.join(cur))
+    return out or [text]
+def smooth(sent):
+    # join Thai-to-Thai spaces so a sentence is read in one breath; keep spaces next to Latin/digits
+    return _re.sub(r'(?<=[\u0E00-\u0E7F])\s+(?=[\u0E00-\u0E7F])','',sent) if STYLE=='sent-join' else sent
+def speak(text,out):
+    if STYLE=='raw': return tts(text,out)
+    sents=split_sentences(text); parts=[]
+    for k,snt in enumerate(sents):
+        f=f'{out}.s{k}.mp3'; tts(smooth(snt),f); parts.append(f)
+    if len(parts)==1: shutil.copy(parts[0],out); return
+    args=['ffmpeg','-y','-loglevel','error']
+    for f in parts: args+=['-i',f]
+    flt=''.join(f'[{k}:a]aresample=24000,aformat=channel_layouts=mono,apad=pad_dur={GAP}[a{k}];' for k in range(len(parts)))
+    flt+=''.join(f'[a{k}]' for k in range(len(parts)))+f'concat=n={len(parts)}:v=0:a=1[o]'
+    subprocess.run(args+['-filter_complex',flt,'-map','[o]','-b:a','128k',out],check=True)
 def main(ep_path):
     global SHOW
     ep=json.load(open(ep_path,encoding='utf-8')); SHOW=ep.get('show',SHOW); lesson=ep.get('lesson'); date=('learn-'+lesson) if lesson else ep['date']; segs=ep['segments']
@@ -58,7 +90,7 @@ def main(ep_path):
     parts=[]
     for i,seg in enumerate(segs):
         mp3=f'{tmp}/a{i}.mp3'; wav=f'{tmp}/a{i}.wav'
-        tts(seg['narration'],mp3)
+        speak(seg['narration'],mp3)
         subprocess.run(['ffmpeg','-y','-loglevel','error','-i',mp3,'-af','apad=pad_dur=0.7','-ac','1','-ar','24000',wav],check=True)
         slide(seg,i,len(segs),False).save(f'{tmp}/c{i}.png'); slide(seg,i,len(segs),True).save(f'{tmp}/o{i}.png')
         w=wave.open(wav); sr=w.getframerate(); raw=w.readframes(w.getnframes()); nS=len(raw)//2
