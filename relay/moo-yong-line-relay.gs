@@ -584,6 +584,11 @@ var MOO_PERSONA =
   'และถ้าพูดถึงหุ้นตัวใดตัวหนึ่ง ให้ใส่ลิงก์เดียวเท่านั้น (ห้ามใส่ลิงก์อื่น) บรรทัดสุดท้ายเป็น ' +
   '"📊 ดูกราฟหมูหยอง + ปุ่มเปิด TradingView: https://takiaktak.github.io/-/chart.html?s=ตลาด:ชื่อย่อ" (แทน ตลาด:ชื่อย่อ เช่น SET:PTT, NASDAQ:NVDA, CRYPTO:BTC, TVC:GOLD)';
 
+var MOO_KNOW = 'หลักวิเคราะห์หมูหยอง (ใช้ประกอบทุกคำตอบ): ลำดับดู 1) เทรนด์ใหญ่ EMA50/EMA200 และ Dow (ยอด-ฐานสูงขึ้น = ขาขึ้น) 2) แนวรับ-แนวต้าน/โซน Demand-Supply (SMC: Break of Structure, Order Block) 3) Fibo 38.2/50/61.8 ตามทิศเทรนด์ 4) RSI 50-70 แรงดี >70 ร้อน <30 ขายมาก ดู Divergence 5) วอลุ่มยืนยันการเบรก 6) ข่าว: เทียบกับที่ตลาดคาด, guidance สำคัญกว่าอดีต. ' +
+  'พื้นฐาน (Buffett/Lynch): กำไรโตสม่ำเสมอ หนี้ต่ำ ROE ดี มีคูเมือง, จัดประเภท Lynch (โตเร็ว/แข็งแกร่ง/วัฏจักร/ฟื้นตัว/สินทรัพย์ซ่อน/โตช้า) แต่ละแบบมีสัญญาณขายต่างกัน. ' +
+  'กฎความเสี่ยงล็อกไว้: เสี่ยง ≤1% พอร์ตต่อไม้, ≤30% ต่อตัว, Stop 1.5×ATR(14), R:R ≥1:2, สัดส่วน 0-30% ตามคะแนน 7 ข้อ, ถ้าข้อมูลกราฟยังไม่ยืนยันให้ดาว ≤2 และ ≤5%. ' +
+  'ตลาดไทย: ระวังหุ้นติดเครื่องหมาย C/Cash Balance/Turnover List, Ceiling/Floor ±30%. ตอบตรงคำถามเสมอ ถ้าข้อมูลขาดให้บอกว่าขาดอะไรและทางเลือกที่ผู้ใช้ทำต่อได้';
+
 function handleLineEvents_(payload) {
   (payload.events || []).forEach(function (ev) {
     try { trackDest_(ev); } catch (e) { logErr_('trackDest ' + e); }
@@ -683,6 +688,12 @@ function handleLineEvents_(payload) {
     var teachMode = !pasted && TEACH.test(q) && !/^(help|ใช้ยังไง)$/i.test(q) && q.length > 4;
     if (!pasted && !teachMode && (/^(ความรู้|ห้องเรียน|เรียน|สอน|คู่มือ|มือใหม่|เริ่มต้น)/i.test(q) || /ห้องเรียนหมูหยอง|ขอความรู้|ความรู้พื้นฐาน/.test(q))) {
       replyLine_(ev.replyToken, [LEARN_MSG]);                         // ส่งลิงก์ห้องเรียน ไม่ต้องใช้ AI (ฟรี)
+      return;
+    }
+    if (!pasted && !teachMode && screenWanted_(q)) {                  // 🔎 คัดหุ้นจากกราฟจริง (ฟรี ไม่ใช้ AI)
+      var scr = screenStocks_(q); var sid = replyLine_(ev.replyToken, splitLong_(scr).slice(0, 5));
+      try { ctxSave_(ev.source, uid, q, scr, '', sid); } catch (eS) {}
+      if (inGroup) markFollow_(ev.source, uid);
       return;
     }
     if (!chatQuotaOk_(uid)) {
@@ -903,7 +914,7 @@ function askFast_(question, name) {
   try { var ys = resolveSym_(question) || CTX_SYM_; if (ys) { facts = factsFor_(ys); LAST_SYM_ = ys; } } catch (e) { logErr_(e); }
   var sys = MOO_PERSONA + ' โหมดตอบเร็ว: ไม่ต้องค้นเว็บ ตอบสั้นไม่เกิน 500 ตัวอักษร ' +
     (facts ? 'ข้อมูลจริงล่าสุดจากระบบ (ใช้ตัวเลขนี้เท่านั้น ห้ามเดาตัวเลขอื่น): ' + facts + ' ตอบ: เทรนด์ (เทียบ EMA), RSI, จุดตัดขาดทุน/เป้า, สรุป 1 บรรทัด น่าซื้อ/รอ/ไม่น่าซื้อ และบอกวันที่ของราคา ถ้าอยากรู้ข่าวหรือพื้นฐานให้บอกว่าพิมพ์ "ละเอียด" ต่อท้ายชื่อหุ้น. ลิงก์กราฟใช้สัญลักษณ์ ' + (facts.split(' ')[0]) + ' แปลงเป็นรูปแบบ ตลาด:ชื่อย่อ'
-          : 'ไม่มีข้อมูลราคาของคำถามนี้ ห้ามเดาตัวเลขราคา ถ้าถามเรื่องหุ้นให้ขอชื่อย่อหุ้นที่ชัดเจน หรือแนะนำให้พิมพ์ "ละเอียด" ต่อท้าย');
+          : 'คำถามนี้ไม่ได้ระบุหุ้นตัวเดียว ห้ามปฏิเสธหรือบอกว่าทำไม่ได้ ให้ตอบให้เป็นประโยชน์ที่สุดจากรายงานเช้าล่าสุดด้านล่าง + หลักวิเคราะห์หมูหยอง (ห้ามเดาตัวเลขที่ไม่มีในข้อมูล ระบุวันที่ของตัวเลขที่ยกมา) ถ้าผู้ใช้อยากได้รายชื่อหุ้น บอกว่าพิมพ์ เช่น "คัดหุ้น 10 ตัว" หรือ "คัดหุ้นอเมริกา 5 ตัว" ได้ ' + (function () { try { return morningText_(); } catch (e) { return ''; } })()) + ' ' + MOO_KNOW;
   var models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
   for (var i = 0; i < models.length; i++) {
     var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
@@ -1607,3 +1618,73 @@ function setupAdminRichMenu() {
   if (l.getResponseCode() === 200 && old && old !== id) UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu/' + old, { method: 'delete', headers: H, muteHttpExceptions: true });
   if (l.getResponseCode() === 200) props.setProperty('RICHMENU_ADMIN_ID', id);
 }
+
+/* ===== 🔎 คัดหุ้น (ผู้ใช้ขอ 11 ธ.ค. 2569): "คัดมาให้ผม 10 หุ้น", "หุ้นอะไรน่าซื้อ", "แนะนำหุ้นอเมริกา 5 ตัว" =====
+ * ดึงกราฟวันจริงจาก Yahoo พร้อมกัน (fetchAll) → ให้คะแนนตามกฎหมูหยอง 7 ข้อ → เรียงอันดับ + จุดตัดขาดทุน/เป้า/สัดส่วนพอร์ต
+ * ไม่ใช้ Gemini (ฟรี ไม่กินงบ) ผลเก็บ cache 30 นาที */
+var SCREEN_RE = /(คัด|สแกน|แนะนำ|เลือก|จัด|หา|ขอ|ลิสต์|list).{0,15}(หุ้น|ตัว)|หุ้น.{0,6}(อะไร|ตัวไหน|ไหนดี)|ตัวไหน.{0,4}(ดี|น่า)|\d+\s*(หุ้น|ตัว)\b|หุ้นน่า(ซื้อ|สนใจ|ลงทุน)|top\s*\d+|screen/i;
+var SCREEN_TH = ['PTT', 'PTTEP', 'ADVANC', 'AOT', 'CPALL', 'KBANK', 'SCB', 'BBL', 'KTB', 'TTB', 'TISCO', 'KTC', 'GULF', 'BDMS', 'BH', 'BCH', 'DELTA', 'CPN', 'CRC', 'TRUE', 'SCC', 'MINT', 'IVL', 'TOP', 'OR', 'HMPRO', 'BEM', 'BTS', 'CPAXT', 'GPSC', 'SAWAD', 'MTC', 'COM7', 'CBG', 'OSP', 'TU', 'WHA', 'AWC', 'LH', 'STA', 'RBF', 'CPF', 'BJC', 'KCE', 'HANA', 'PTTGC', 'BANPU', 'EGCO', 'RATCH', 'TIDLOR'];
+var SCREEN_US = ['NVDA', 'MSFT', 'AAPL', 'AMZN', 'GOOGL', 'META', 'AVGO', 'TSLA', 'AMD', 'NFLX', 'COST', 'JPM', 'V', 'MA', 'LLY', 'UNH', 'XOM', 'BRK-B', 'PLTR', 'ORCL', 'TSM', 'ASML', 'CRM', 'WMT', 'KO', 'PG', 'HD', 'ABBV', 'MU', 'QCOM'];
+function screenWanted_(q) {
+  var tick = (q.match(/[A-Za-z][A-Za-z0-9.\-]{1,9}/g) || []).filter(function (t) { return !/^(us|usa|top|list|screen|set|set50|set100|nasdaq|etf)$/i.test(t); });
+  return SCREEN_RE.test(q) && !tick.length && !/คืออะไร|อธิบาย|สอน/.test(q);
+}
+function screenStocks_(q) {
+  var us = /อเมริกา|สหรัฐ|\bUS\b|USA|นอก|ต่างประเทศ|nasdaq|s&p/i.test(q);
+  var nm = q.match(/(\d{1,2})\s*(หุ้น|ตัว|อันดับ)/) || q.match(/top\s*(\d{1,2})/i), N = Math.max(3, Math.min(10, nm ? Number(nm[1]) : 5));
+  var c = CacheService.getScriptCache(), ck = 'SCR2_' + (us ? 'US' : 'TH'), rows = null, hit = c.get(ck);
+  if (hit) rows = JSON.parse(hit);
+  if (!rows) {
+    var stars = {}, morn = '';
+    try { morn = morningText_(); (morn.match(/⭐+[^\n]*/g) || []).forEach(function (l) { var k = (l.match(/⭐/g) || []).length; (l.match(/\b[A-Z]{2,8}\b/g) || []).forEach(function (t) { stars[t] = Math.max(stars[t] || 0, k); }); }); } catch (e) {}
+    var list = (us ? SCREEN_US : SCREEN_TH).slice();
+    if (!us) Object.keys(stars).forEach(function (t) { if (list.indexOf(t) < 0 && !/^(SET|KS|EMA|RSI|ATR|US|BTC|ETF|ESG|VIX|THB|USD)$/.test(t)) list.push(t); });
+    var reqs = list.map(function (t) { return { url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(us ? t : t + '.BK') + '?range=1y&interval=1d', muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } }; });
+    var resps = UrlFetchApp.fetchAll(reqs); rows = [];
+    resps.forEach(function (r, i) {
+      try {
+        if (r.getResponseCode() !== 200) return;
+        var res = JSON.parse(r.getContentText()).chart.result[0], qd = res.indicators.quote[0], ts = res.timestamp, b = [];
+        for (var k = 0; k < ts.length; k++) if (qd.close[k] != null && qd.high[k] != null && qd.low[k] != null) b.push({ h: qd.high[k], l: qd.low[k], c: qd.close[k], v: qd.volume[k] || 0, t: ts[k] });
+        if (b.length < 120) return;
+        var n = b.length, cl = b.map(function (x) { return x.c; }), last = cl[n - 1];
+        var e50 = ema_(cl, 50)[n - 1], e200 = n >= 200 ? ema_(cl, 200)[n - 1] : ema_(cl, Math.min(150, n - 1))[n - 1];
+        var g = 0, lo = 0; for (var j = n - 14; j < n; j++) { var d = cl[j] - cl[j - 1]; if (d > 0) g += d; else lo -= d; }
+        var rsi = lo === 0 ? 100 : 100 - 100 / (1 + g / lo), atr = 0;
+        for (var a = n - 14; a < n; a++) atr += Math.max(b[a].h - b[a].l, Math.abs(b[a].h - cl[a - 1]), Math.abs(b[a].l - cl[a - 1])); atr /= 14;
+        var hi20 = 0, v20 = 0; for (var h = n - 20; h < n; h++) { hi20 = Math.max(hi20, b[h].h); v20 += b[h].v / 20; }
+        var v5 = 0; for (var f = n - 5; f < n; f++) v5 += b[f].v / 5;
+        var sc = 0, why = [];
+        if (last > e50) { sc++; why.push('เหนือ EMA50'); }
+        if (e50 > e200) { sc++; why.push('EMA50>200 ขาขึ้น'); }
+        if (last > e200) sc++;
+        if (rsi >= 50 && rsi <= 70) { sc++; why.push('RSI ' + rsi.toFixed(0) + ' แรงพอดี'); } else if (rsi > 70) why.push('RSI ' + rsi.toFixed(0) + ' ร้อนแรง ระวังย่อ');
+        if (last >= hi20 * 0.97) { sc++; why.push('ใกล้จุดสูง 20 วัน'); }
+        if (v5 > v20) { sc++; why.push('วอลุ่มเข้า'); }
+        if (stars[list[i]]) { sc++; why.push('ติด ' + stars[list[i]] + '⭐ ในรายงานเช้า'); }
+        var stop = last - 1.5 * atr, risk = (last - stop) / last;
+        var byScore = sc >= 7 ? 30 : sc === 6 ? 20 : sc === 5 ? 10 : sc === 4 ? 5 : 0;
+        rows.push({ t: list[i], p: last, d: Utilities.formatDate(new Date(b[n - 1].t * 1000), 'Asia/Bangkok', 'd MMM'), sc: sc, why: why.slice(0, 3).join(', '), stop: stop, tgt: last + 3 * atr, al: Math.round(Math.min(byScore, 0.01 / risk * 100)), rsi: rsi });
+      } catch (e) {}
+    });
+    rows.sort(function (x, y) { return y.sc - x.sc || Math.abs(60 - x.rsi) - Math.abs(60 - y.rsi); });
+    try { c.put(ck, JSON.stringify(rows), 1800); } catch (e) {}
+  }
+  if (!rows.length) return 'ตอนนี้ดึงข้อมูลกราฟไม่ได้ครับ 🙏 ลองใหม่อีกสักครู่นะครับ';
+  var top = rows.filter(function (r) { return r.sc >= 4; }).slice(0, N), out = [];
+  out.push('🔎 หมูหยองคัด' + (us ? 'หุ้นสหรัฐ' : 'หุ้นไทย') + ' ' + top.length + ' ตัว จาก ' + rows.length + ' ตัวที่สแกน (ราคาปิดล่าสุด)');
+  top.forEach(function (r, i) {
+    out.push((i + 1) + '. ' + r.t + ' ' + fmt_(r.p) + ' (' + r.d + ') คะแนน ' + r.sc + '/7\n   ' + r.why + '\n   Stop ' + fmt_(r.stop) + ' | เป้า ' + fmt_(r.tgt) + ' | ลงได้ ' + (r.al > 0 ? '≤' + r.al + '% พอร์ต' : 'ยังไม่เข้า'));
+  });
+  if (top.length < N) out.push('ตัวที่ผ่านเกณฑ์ (4/7 ขึ้นไป) มีแค่ ' + top.length + ' ตัว หมูหยองไม่เติมตัวที่ไม่ผ่านเกณฑ์ให้ครบครับ');
+  out.push('เกณฑ์: เทรนด์ EMA50/200, RSI 50–70, ใกล้จุดสูง 20 วัน, วอลุ่ม, ดาวรายงานเช้า | Stop 1.5×ATR, เป้า R:R 1:2, เสี่ยง ≤1%/ไม้, ≤30%/ตัว\nยังไม่ได้รวมข่าว/งบ: พิมพ์ "ชื่อหุ้น ละเอียด" เพื่อเจาะลึกทีละตัว หรือ "คำนวณ ชื่อหุ้น"\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)');
+  return out.join('\n');
+}
+function morningText_() {
+  var c = CacheService.getScriptCache(), hit = c.get('MORN_TXT'); if (hit) return hit;
+  var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/'); if (base.slice(-1) !== '/') base += '/';
+  var ep = JSON.parse(UrlFetchApp.fetch(base + 'morning.json?t=' + Date.now(), { muteHttpExceptions: true }).getContentText());
+  var t = 'รายงานเช้าหมูหยอง วันที่ ' + ep.date + ':\n' + String(ep.text || '').slice(0, 2500);
+  c.put('MORN_TXT', t, 1800); return t;
+}
+function testScreen() { ['คัดมาให้ผม 10 หุ้น', 'แนะนำหุ้นอเมริกา 5 ตัว'].forEach(function (q) { var t0 = Date.now(); console.log(q + ' (' + (Date.now() - t0) + 'ms)\n' + screenStocks_(q)); console.log('ใช้เวลา ' + (Date.now() - t0) + ' ms'); }); }
