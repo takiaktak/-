@@ -5,7 +5,7 @@ import sys, os, json, subprocess, asyncio, wave, struct, math, shutil
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts, time
 VOICE=os.environ.get('VOICE','th-TH-NiwatNeural'); LESSON_RUN=any('learn-' in a for a in sys.argv[1:])  # lessons: slower, higher boy-like voice (8-12 y/o feel)
-RATE=os.environ.get('RATE','-10%'); PITCH=os.environ.get('PITCH','-4Hz')  # same male-host voice for daily clips and lessons (user 2026-12-08)
+RATE=os.environ.get('RATE','+8%'); PITCH=os.environ.get('PITCH','+3Hz')  # same male-host voice for daily clips and lessons (user 2026-12-08)
 W,H=1280,720; FPS=12
 def font(name,size):
     for p in [f'/usr/share/fonts/opentype/tlwg/{name}.otf', f'/usr/share/fonts/truetype/tlwg/{name}.ttf']:
@@ -53,7 +53,7 @@ def tts(text,out):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','asetrate=24000*0.92,aresample=24000,atempo=0.95'),out],check=True)
 import re as _re
 STYLE=os.environ.get('NEWS_STYLE','sent-join')   # raw | sent | sent-join
-GAP=float(os.environ.get('SENT_GAP','0.38'))
+GAP=float(os.environ.get('SENT_GAP','0.28'))
 def split_sentences(text):
     # explicit breaks win: "|" or newline written by the script author
     if '|' in text or '\n' in text:
