@@ -169,6 +169,11 @@ function formatAlert_(raw) {
     t = t.replace(/\s\|\s/g, '\n').replace(/\s→\s/g, '\n→ ');
   }
   t = t.replace(/\n{3,}/g, '\n\n').trim();
+  // 🩹 หุ้นเข้าตลาดใหม่/แท่งน้อย: Pine คำนวณ EMA/ADX/ขนาดไม้ไม่ได้ → ทำให้อ่านรู้เรื่อง ไม่โชว์ NaN
+  var thin = /EMA50\s*-|ADX\s*NaN|NaN/.test(t);
+  t = t.replace(/ADX\s*NaN\s*\((ไซด์เวย์|มีเทรนด์)\)/g, 'ADX - (ข้อมูลยังไม่พอ)').replace(/ADX\s*NaN/g, 'ADX -').replace(/\bNaN\b/g, '-')
+       .replace(/ขนาดไม้\s*0\s*หุ้น[^\n]*/g, 'ขนาดไม้: ยังไม่เข้า (ข้อมูลไม่พอคำนวณ)');
+  if (thin) t += '\n⚠️ หมายเหตุ: หุ้นนี้มีข้อมูลกราฟใน timeframe นี้น้อย (อาจเพิ่งเข้าตลาด) EMA/ADX/แนวรับบางค่าจึงว่าง ใช้ประกอบอย่างระวัง ลองดูกราฟวันแทนกราฟสัปดาห์';
   var now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM HH:mm');
   return t + '\n🕒 ' + now;
 }
@@ -254,8 +259,11 @@ function sendTexts_(q) {
     last[last.length - 1] = (last[last.length - 1] + '\n\n…ยังมีแจ้งเตือนอีก ดูต่อใน TradingView').slice(0, 5000);
   }
 
+  var fr = alertFriendsOk_();   // 📣 แจ้งเตือนกราฟถึงเพื่อนที่แอดมินเลือก (คนรับรายงาน) ได้ไม่เกิน ALERT_FRIEND_DAILY ครั้ง/วัน
   groups.forEach(function (g) {
-    var res = pushLine_(g);
+    var res = null;
+    if (fr) { res = broadcastMorning_(g.map(function (t) { return { type: 'text', text: t }; }), fr); if (!res || res.code !== 200) res = null; }
+    if (!res) res = pushLine_(g);
     if (res.code !== 200) {
       logErr_('LINE push ล้มเหลว ' + res.code + ': ' + res.body);
       if (res.code === 429) logErr_('โควตาข้อความ LINE เดือนนี้น่าจะหมดแล้ว (แพ็กเกจฟรี 300 ข้อความ/เดือน)');
@@ -1688,3 +1696,15 @@ function morningText_() {
   c.put('MORN_TXT', t, 1800); return t;
 }
 function testScreen() { ['คัดมาให้ผม 10 หุ้น', 'แนะนำหุ้นอเมริกา 5 ตัว'].forEach(function (q) { var t0 = Date.now(); console.log(q + ' (' + (Date.now() - t0) + 'ms)\n' + screenStocks_(q)); console.log('ใช้เวลา ' + (Date.now() - t0) + ' ms'); }); }
+
+/** คืนรายชื่อผู้รับ (เจ้าของ + เพื่อนที่เลือก) ถ้ายังไม่เกินโควตาแจ้งเตือนถึงเพื่อนวันนี้ ไม่งั้นคืน null = ส่งเจ้าของคนเดียว */
+function alertFriendsOk_() {
+  var ids = reportRecipients_(); if (ids.length < 2) return null;
+  var c = CacheService.getScriptCache(), k = 'ALFR_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd'), n = Number(c.get(k) || 0);
+  if (n >= Number(prop_('ALERT_FRIEND_DAILY', '3'))) return null;
+  c.put(k, String(n + 1), 21600); return ids;
+}
+function testAlertFormat() {
+  console.log(formatAlert_('🐷 หมูหยอง | SPCX (1W) ราคา 144.82\n📈 แนวโน้ม: ไซด์เวย์ • EMA50 - • EMA200 -\n⚡ RSI 48 • ADX NaN (ไซด์เวย์)\n🎯 แผน: Stop 113.96 • ขนาดไม้ 0 หุ้น (เสี่ยง 1% ของพอร์ต)'));
+  console.log('ผู้รับแจ้งเตือนกราฟ: ' + reportRecipients_().length + ' คน (รวมเจ้าของ)');
+}
