@@ -1453,7 +1453,7 @@ function accWaiting_() {
   Object.keys(all).forEach(function (k) { if (k.indexOf('ACC_') === 0) { try { var v = JSON.parse(all[k]); if (v && v.s === 'wait') out.push({ id: k.slice(4), n: v.n, t: v.t, d: v.d }); } catch (e) {} } });
   return out.sort(function (a, b) { return a.d < b.d ? 1 : -1; });
 }
-function accOwnerCmd_(ev, q) {   // คืน true ถ้าเป็นคำสั่งแอดมินที่จัดการแล้ว
+function accOwnerCmd_(ev, q, isOwner) {   // คืน true ถ้าเป็นคำสั่งแอดมินที่จัดการแล้ว
   var props = PropertiesService.getScriptProperties(), tk = ev.replyToken;
   if (/^รออนุมัติ$/.test(q)) {
     var w = accWaiting_();
@@ -1464,6 +1464,7 @@ function accOwnerCmd_(ev, q) {   // คืน true ถ้าเป็นคำ�
     return true;
   }
   if (/^(คนรับรายงาน|ผู้รับรายงาน|เลือกคนรับรายงาน)$/.test(q)) { replyFlex_(tk, [rptFlex_()]); return true; }
+  if (/^(ผู้ดูแล|เพิ่มเพื่อน|ชวนเพื่อน|แอดมิน)$/.test(q)) { replyFlex_(tk, isOwner === false ? [inviteFlex_()] : [inviteFlex_(), adminFlex_()]); return true; }
   if (/^ดูรหัส$/.test(q)) { replyLine_(tk, ['🔑 รหัสเข้าใช้หมูหยองตอนนี้: ' + (prop_('ACCESS_CODE', '') || '(ยังไม่ได้ตั้ง)') + '\nส่งรหัสนี้ให้เพื่อนที่อยากให้ใช้ได้เลย\nเปลี่ยนรหัส: พิมพ์ "ตั้งรหัส ตามด้วยรหัสใหม่"']); return true; }
   var sm = q.match(/^ตั้งรหัส\s+(\S{4,20})$/);
   if (sm) { props.setProperty('ACCESS_CODE', sm[1]); replyLine_(tk, ['🔑 ตั้งรหัสเข้าใช้ใหม่แล้วครับ: ' + sm[1] + '\n(คนที่อนุมัติไปแล้วยังใช้ได้ตามเดิม)']); return true; }
@@ -1474,18 +1475,20 @@ function accOwnerCmd_(ev, q) {   // คืน true ถ้าเป็นคำ�
 /** คืน true = เหตุการณ์นี้ถูกระบบอนุมัติจัดการแล้ว (ไม่ต้องตอบต่อ) */
 function accessGate_(ev) {
   var src = ev.source || {}, owner = prop_('LINE_TO', ''), uid = src.userId || '';
-  var isOwner = uid && uid === owner;
+  var isOwner = uid && uid === owner, isAdm = isOwner || isAdmin_(uid);
   if (ev.type === 'postback') {
+    var am = String((ev.postback || {}).data || '').match(/^adm=(1|0)&id=(U[A-Za-z0-9]+)$/);
+    if (am) { if (isOwner) adminSet_(ev, am[2], am[1] === '1'); return true; }
     var data = String((ev.postback || {}).data || ''), rp = data.match(/^rpt=(1|0)&id=(U[A-Za-z0-9]+)$/);
     if (rp) {
-      if (!isOwner) return true;
+      if (!isAdm) return true;
       if (rp[2] !== owner) PropertiesService.getScriptProperties().setProperty('RPT_' + rp[2], rp[1]);
       replyFlex_(ev.replyToken, [rptFlex_()]);
       return true;
     }
     var pm = data.match(/^acc=(ok|no)&id=([A-Za-z0-9]+)$/);
     if (!pm) return false;
-    if (!isOwner) return true;
+    if (!isAdm) return true;
     var v = accGet_(pm[2]) || {};
     accSet_(pm[2], pm[1]);
     if (pm[1] === 'ok') {
@@ -1495,7 +1498,7 @@ function accessGate_(ev) {
     return true;
   }
   var m = ev.message || {}, q = m.type === 'text' ? String(stripMention_(m) || '').trim() : '';
-  if (isOwner && src.type === 'user') return (ev.type === 'message' && q) ? accOwnerCmd_(ev, q) : false;
+  if (isAdm && src.type === 'user') return (ev.type === 'message' && q) ? accOwnerCmd_(ev, q, isOwner) : false;
   if (prop_('ACCESS_GATE', 'off') !== 'on') return false;
   if (ev.type === 'unfollow' || ev.type === 'leave' || ev.type === 'memberJoined' || ev.type === 'memberLeft') return false;
   var id = src.groupId || src.roomId || uid; if (!id) return true;
@@ -1627,13 +1630,13 @@ function testReportRecipients() {
 /** 👑 ริชเมนูแอดมิน (เฉพาะ LINE ของ LINE_TO): 8 ปุ่มเดิม + แถวล่าง รออนุมัติ / คนรับรายงาน / ดูรหัส — รันครั้งเดียว */
 function setupAdminRichMenu() {
   var tok = prop_('LINE_TOKEN', ''), H = { Authorization: 'Bearer ' + tok }, props = PropertiesService.getScriptProperties(), owner = prop_('LINE_TO', '');
-  var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/' + prop_('RICHMENU_ADMIN_IMG', 'richmenu-admin.png') + '?t=' + Date.now(), { muteHttpExceptions: true });
+  var img = UrlFetchApp.fetch('https://raw.githubusercontent.com/takiaktak/-/main/docs/' + prop_('RICHMENU_ADMIN_IMG', 'richmenu-admin2.png') + '?t=' + Date.now(), { muteHttpExceptions: true });
   if (img.getResponseCode() !== 200) { logErr_('โหลดภาพเมนูแอดมินไม่ได้ ' + img.getResponseCode()); return; }
   var top = ['ถามหมูหยอง', 'รายงานวันนี้', 'ปรึกษาพอร์ต', 'หุ้นเด่นวันนี้', 'ภาพรวมตลาด', 'คำนวณไม้', 'ห้องเรียน', 'วิธีใช้'];
   var areas = top.map(function (t, i) {
     return { bounds: { x: (i % 4) * 625, y: Math.floor(i / 4) * 562, width: 625, height: 562 }, action: t === 'ห้องเรียน' ? { type: 'uri', label: t, uri: LEARN_URL } : { type: 'message', label: t, text: t } };
   });
-  ['รออนุมัติ', 'คนรับรายงาน', 'ดูรหัส'].forEach(function (t, i) {
+  ['รออนุมัติ', 'คนรับรายงาน', 'ผู้ดูแล'].forEach(function (t, i) {
     areas.push({ bounds: { x: i * 833, y: 1124, width: i === 2 ? 834 : 833, height: 562 }, action: { type: 'message', label: t, text: t } });
   });
   var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu', { method: 'post', contentType: 'application/json', headers: H, muteHttpExceptions: true,
@@ -1647,6 +1650,7 @@ function setupAdminRichMenu() {
   var old = props.getProperty('RICHMENU_ADMIN_ID');
   if (l.getResponseCode() === 200 && old && old !== id) UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu/' + old, { method: 'delete', headers: H, muteHttpExceptions: true });
   if (l.getResponseCode() === 200) props.setProperty('RICHMENU_ADMIN_ID', id);
+  adminList_().forEach(function (a) { UrlFetchApp.fetch('https://api.line.me/v2/bot/user/' + a + '/richmenu/' + id, { method: 'post', headers: H, muteHttpExceptions: true }); });
 }
 
 /* ===== 🔎 คัดหุ้น (ผู้ใช้ขอ 11 ธ.ค. 2569): "คัดมาให้ผม 10 หุ้น", "หุ้นอะไรน่าซื้อ", "แนะนำหุ้นอเมริกา 5 ตัว" =====
@@ -1729,4 +1733,50 @@ function alertFriendsOk_() {
 function testAlertFormat() {
   console.log(formatAlert_('🐷 หมูหยอง | SPCX (1W) ราคา 144.82\n📈 แนวโน้ม: ไซด์เวย์ • EMA50 - • EMA200 -\n⚡ RSI 48 • ADX NaN (ไซด์เวย์)\n🎯 แผน: Stop 113.96 • ขนาดไม้ 0 หุ้น (เสี่ยง 1% ของพอร์ต)'));
   console.log('ผู้รับแจ้งเตือนกราฟ: ' + reportRecipients_().length + ' คน (รวมเจ้าของ)');
+}
+
+/* ===== 🛡️ ผู้ดูแล: ชวนเพื่อน (ลิงก์/QR) + ตั้ง/ลดสิทธิ์ผู้ดูแล (เจ้าของเท่านั้น) ===== */
+var BOT_ADD_URL = 'https://line.me/R/ti/p/@154bxlwe';
+function adminList_() { try { return JSON.parse(prop_('ADMINS', '[]')); } catch (e) { return []; } }
+function isAdmin_(uid) { return !!uid && adminList_().indexOf(uid) > -1; }
+function adminSet_(ev, id, on) {
+  var props = PropertiesService.getScriptProperties(), list = adminList_().filter(function (x) { return x !== id; });
+  if (on) list.push(id);
+  props.setProperty('ADMINS', JSON.stringify(list));
+  var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, mid = props.getProperty('RICHMENU_ADMIN_ID');
+  if (on && mid) UrlFetchApp.fetch('https://api.line.me/v2/bot/user/' + id + '/richmenu/' + mid, { method: 'post', headers: H, muteHttpExceptions: true });
+  if (!on) UrlFetchApp.fetch('https://api.line.me/v2/bot/user/' + id + '/richmenu', { method: 'delete', headers: H, muteHttpExceptions: true });
+  if (on) accPush_(id, '🛡️ คุณได้รับสิทธิ์ผู้ดูแลหมูหยองแล้วครับ\nกดเมนูแถวล่าง: รออนุมัติ / คนรับรายงาน / ผู้ดูแล (ปิดแชทแล้วเปิดใหม่ถ้ายังไม่เห็นเมนู)');
+  replyFlex_(ev.replyToken, [adminFlex_()]);
+}
+function inviteFlex_() {
+  var share = 'https://line.me/R/share?text=' + encodeURIComponent('🐷 มาคุยหุ้นกับหมูหยอง สนอง Need กันครับ กดเพิ่มเพื่อนที่นี่ ' + BOT_ADD_URL);
+  return { type: 'flex', altText: '🛡️ ชวนเพื่อนเพิ่มหมูหยอง', contents: { type: 'bubble', size: 'mega',
+    hero: { type: 'image', url: 'https://takiaktak.github.io/-/add-friend-qr.png', size: 'full', aspectRatio: '1:1', aspectMode: 'fit', backgroundColor: '#ffffff', action: { type: 'uri', label: 'เพิ่มเพื่อน', uri: BOT_ADD_URL } },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm', backgroundColor: '#f5e6c4', contents: [
+      { type: 'text', text: '🛡️ ชวนเพื่อนเพิ่มหมูหยอง', weight: 'bold', size: 'md', color: '#3a2a14' },
+      { type: 'text', text: 'ให้เพื่อนสแกน QR หรือส่งลิงก์ไปให้ เพื่อนใหม่ต้องรออนุมัติ หรือพิมพ์รหัสเข้าใช้', size: 'xs', color: '#7a5a22', wrap: true },
+      { type: 'button', style: 'primary', color: '#8a6a2e', height: 'sm', action: { type: 'uri', label: '📤 ส่งลิงก์ชวนเพื่อน', uri: share } },
+      { type: 'button', style: 'secondary', height: 'sm', action: { type: 'message', label: '🔑 ดูรหัสเข้าใช้', text: 'ดูรหัส' } }] } } };
+}
+function adminFlex_() {
+  var adm = adminList_(), list = approvedList_().slice(0, 15);
+  var rows = list.map(function (x) {
+    var on = adm.indexOf(x.id) > -1;
+    return { type: 'box', layout: 'horizontal', spacing: 'sm', alignItems: 'center', contents: [
+      { type: 'text', text: (on ? '🛡️ ' : '👤 ') + String(x.n).slice(0, 22), size: 'sm', color: '#3a2a14', flex: 5, wrap: true },
+      { type: 'button', style: on ? 'secondary' : 'primary', color: on ? '#e6d0a8' : '#8a6a2e', height: 'sm', flex: 4,
+        action: { type: 'postback', label: on ? 'ลดสิทธิ์' : 'ตั้งเป็นผู้ดูแล', data: 'adm=' + (on ? '0' : '1') + '&id=' + x.id, displayText: (on ? 'ลดสิทธิ์ ' : 'ตั้งผู้ดูแล ') + String(x.n).slice(0, 20) } }] };
+  });
+  if (!rows.length) rows = [{ type: 'text', text: 'ยังไม่มีเพื่อนที่อนุมัติครับ', size: 'sm', color: '#3a2a14' }];
+  return { type: 'flex', altText: '🛡️ จัดการสิทธิ์ผู้ดูแล', contents: { type: 'bubble', size: 'mega',
+    body: { type: 'box', layout: 'vertical', spacing: 'md', backgroundColor: '#f5e6c4', paddingAll: '14px', contents: [
+      { type: 'text', text: '🛡️ สิทธิ์ผู้ดูแล', weight: 'bold', size: 'md', color: '#3a2a14' },
+      { type: 'text', text: 'ผู้ดูแลกดอนุมัติเพื่อน เลือกคนรับรายงาน และชวนเพื่อนได้ · เฉพาะเจ้าของตั้ง/ลดสิทธิ์ได้', size: 'xs', color: '#7a5a22', wrap: true },
+      { type: 'separator', color: '#b08d4a' }].concat(rows) } } };
+}
+function testAdminFlex() {
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/validate/reply', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ messages: [inviteFlex_(), adminFlex_()] }) });
+  console.log('validate ' + r.getResponseCode() + ' ' + r.getContentText() + ' | ผู้ดูแล ' + adminList_().length + ' คน');
 }
