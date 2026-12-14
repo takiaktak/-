@@ -10,7 +10,10 @@ body.chat #c{height:218px}
 #top{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
 #top span{flex:1}
 #x,#snd{background:#4b3b6b;min-height:30px;width:30px;padding:0;font-size:16px}
-#bubble{flex:1;overflow:auto;background:#fff;color:#222;border-radius:16px;padding:10px 14px;font-size:15px;line-height:1.6;white-space:pre-wrap;user-select:text}
+#tvrow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#tvrow:empty{display:none}
+#bubble .tvbtn,#tvrow .tvbtn{display:inline-block;background:#2962ff;color:#fff;text-decoration:none;border-radius:12px;padding:6px 12px;font-size:14px;font-weight:600;cursor:pointer}
+#bubble .tvbtn:hover,#tvrow .tvbtn:hover{background:#1e4bd8}
+#bubble{flex:1;min-height:70px;overflow:auto;background:#fff;color:#222;border-radius:16px;padding:10px 14px;font-size:15px;line-height:1.6;white-space:pre-wrap;user-select:text}
 #row{display:flex;gap:6px}
 #q{flex:1;min-width:0;border:0;border-radius:22px;padding:10px 14px;font-size:15px;outline:none}
 button{border:0;border-radius:22px;padding:0 12px;font-size:18px;cursor:pointer;background:#ff8fab;color:#fff;min-height:40px}
@@ -22,6 +25,7 @@ button{border:0;border-radius:22px;padding:0 12px;font-size:18px;cursor:pointer;
  <div id="top"><span>🐷 หมูหยอง สนอง Need</span><button id="snd" title="เปิด/ปิดเสียง">🔊</button><button id="x" title="ปิดแชท (Esc)">✕</button></div>
  <div id="bubble">สวัสดีค่ะ หมูหยองเองค่ะ 🐷 พิมพ์ถามได้เลย เช่น "RSI คืออะไร" หรือ "NVDA เป็นไงบ้าง"
 อยากพูดแทนพิมพ์ กดปุ่ม 🎤 ก่อนนะคะ</div>
+ <div id="tvrow"></div>
  <div id="row"><input id="q" placeholder="พิมพ์คำถาม แล้วกด Enter" autocomplete="off"><button id="mic" title="พูดถาม">🎤</button><button id="go">ส่ง</button></div>
  <div id="styles"></div>
  <div id="hint">เพื่อการเรียนรู้ ไม่ใช่คำแนะนำลงทุน • วันละไม่เกิน 40 คำถาม</div>
@@ -296,11 +300,51 @@ function say(txt) { if (soundOn && isBoyNow() && window.moo && moo.tts) { stopVo
 function sayLocal(txt) { if (!soundOn || !window.speechSynthesis) { speaking = true; setTimeout(() => speaking = false, Math.min(8000, txt.length * 60)); return; }
   speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = 'th-TH'; u.pitch = act === A.pig ? 1.4 : isBoyNow() ? .8 : 1.25; u.rate = .95;
   const v = speechSynthesis.getVoices().find(v => /^th/i.test(v.lang)); if (v) u.voice = v; u.onstart = () => speaking = true; u.onend = u.onerror = () => speaking = false; speechSynthesis.speak(u); }
-async function ask(text) { text = (text || '').trim(); if (!text) return; asked = true; q.value = ''; bub.textContent = isBoyNow() ? '🤔 ขอคิดแป๊บนะครับ...' : '🐷 ขอคิดแป๊บนะคะ...'; think = true; jump = .6;
+async function ask(text) { text = (text || '').trim(); if (!text) return; asked = true; q.value = ''; $('tvrow').textContent = ''; bub.textContent = isBoyNow() ? '🤔 ขอคิดแป๊บนะครับ...' : '🐷 ขอคิดแป๊บนะคะ...'; think = true; jump = .6;
   const a = await moo.ask(text); think = false;
   bub.textContent = a === null ? 'ต่อสัญญาณไม่ได้ค่ะ เช็กอินเทอร์เน็ตแล้วลองใหม่นะคะ 🐷' : (a || 'ขอโทษค่ะ หมูหยองไม่ได้ยินคำตอบ ลองใหม่นะคะ');
   if (isBoyNow()) bub.textContent = boyify(bub.textContent);
-  bub.scrollTop = 0; say(bub.textContent); }
+  const spoken = showAnswer(bub.textContent, text);
+  bub.scrollTop = 0; say(spoken); }
+
+// ---------- ลิงก์กราฟ + ปุ่มเปิด TradingView (ให้เหมือนใน LINE) ----------
+const CHART_URL = 'https://takiaktak.github.io/-/chart.html?s=';
+const TV_LAYOUT = 'https://th.tradingview.com/chart/eRJVKN4W/?symbol=';
+const NOT_SYM = new Set('RSI MACD EMA SMA ATR ADX OBV VWAP CDC SET SET50 SET100 MAI USD THB EPS PE PBV ROE ROA DCA IPO ETF RR SL TP AI OK IT AM PM GDP CPI FED HYBRID SMC FIBO BB'.split(' '));
+const US_NASDAQ = new Set('NVDA AAPL MSFT GOOGL GOOG AMZN META TSLA AMD AVGO NFLX INTC QCOM MU ADBE CSCO PEP COST PYPL COIN MSTR PLTR SMCI ARM ASML MRVL CRWD PANW ABNB SBUX QQQ TQQQ SOXL HOOD RIVN LCID MARA RIOT NDX'.split(' '));
+const US_NYSE = new Set('TSM BRK.B BRKB JPM V MA WMT KO DIS BA XOM CVX JNJ PFE UNH LLY NKE ORCL IBM GE F GM BABA NIO UBER SNOW SPY DIA IWM GLD SLV VOO VTI'.split(' '));
+function normSym(v) { v = String(v || '').toUpperCase().replace(/[^A-Z0-9:._!^=-]/g, ''); if (!v) return '';
+  if (v.indexOf(':') >= 0) return v;
+  if (/^(BTC|ETH|SOL|XRP|BNB|DOGE)/.test(v)) return 'CRYPTO:' + v.replace(/USDT?$/, '');
+  if (/^(GOLD|XAU)/.test(v)) return 'TVC:GOLD';
+  if (US_NASDAQ.has(v)) return 'NASDAQ:' + v;
+  if (US_NYSE.has(v)) return 'NYSE:' + v;
+  return /^[A-Z]{1,6}$/.test(v) ? 'SET:' + v : v; }
+function guessSym(question, answer) {   // หาชื่อหุ้นจากคำถามก่อน แล้วค่อยหาจากคำตอบ
+  if (/ทอง/.test(question)) return 'TVC:GOLD';
+  if (/บิตคอย|บิทคอย/.test(question)) return 'CRYPTO:BTC';
+  for (const src of [question, answer]) {
+    const ex = src.match(/\b(SET|NASDAQ|NYSE|AMEX|CRYPTO|TVC|BINANCE|OANDA|HKEX|TSE):[A-Za-z0-9._-]+/i); if (ex) return ex[0].toUpperCase();
+    const toks = src.match(src === question ? /\b[A-Za-z][A-Za-z0-9.]{1,9}\b/g : /\b[A-Z][A-Z0-9.]{1,9}\b/g) || [];
+    for (const t of toks) { const u = t.toUpperCase().replace(/\.$/, ''); if (!NOT_SYM.has(u) && !/^(TRADINGVIEW|LINE|NEED|OK)$/.test(u)) return normSym(u); }
+  }
+  return ''; }
+function linkBtn(label, url) { const a = document.createElement('a'); a.className = 'tvbtn'; a.textContent = label; a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }
+function showAnswer(txt, question) {   // วาดคำตอบ: ลิงก์ในข้อความกดได้ + ปุ่มกราฟ/TradingView ท้ายคำตอบ คืนข้อความที่ใช้อ่านออกเสียง
+  const urlRe = /https:\/\/[^\s<>"')]+/g;
+  let sym = '', m;
+  const cm = txt.match(/chart\.html\?s=([^\s&]+)/); if (cm) { try { sym = normSym(decodeURIComponent(cm[1])); } catch (e) {} }
+  const wantsChart = /ดูกราฟหมูหยอง|เปิด\s*TradingView/i.test(txt);
+  if (!sym && wantsChart) sym = guessSym(question || '', txt);
+  bub.textContent = ''; $('tvrow').textContent = ''; let last = 0; urlRe.lastIndex = 0;
+  while ((m = urlRe.exec(txt))) { bub.append(txt.slice(last, m.index)); if (!/chart\.html/.test(m[0])) bub.append(linkBtn(m[0].replace(/^https:\/\//, '').slice(0, 40) + (m[0].length > 48 ? '…' : ''), m[0])); last = m.index + m[0].length; }
+  bub.append(txt.slice(last).replace(/\s+$/, ''));
+  if (wantsChart || sym) {
+    const row = $('tvrow');
+    if (sym) row.append(linkBtn('📊 กราฟหมูหยอง ' + sym.replace(/^[A-Z]+:/, ''), CHART_URL + encodeURIComponent(sym)));
+    row.append(linkBtn('📈 เปิด TradingView' + (sym ? '' : ' (พิมพ์ชื่อหุ้นเอง)'), TV_LAYOUT + encodeURIComponent(sym ? sym.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT') : '')));
+  }
+  return txt.replace(urlRe, '').replace(/📊[^\n]*TradingView:?\s*$/m, '').trim(); }
 $('go').onclick = () => ask(q.value);
 q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) ask(q.value); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'chat') moo.closeChat(); });
