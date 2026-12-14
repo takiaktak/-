@@ -1,0 +1,21 @@
+name: facts
+on:
+  schedule:
+    - cron: '30 23 * * *'   # 06:30 Bangkok (ก่อนรายงานเช้า 07:41)
+  workflow_dispatch:
+    inputs:
+      tickers: {description: 'extra tickers e.g. "XYZ.BK NVO"', required: false, default: ''}
+permissions:
+  contents: write
+concurrency: facts
+jobs:
+  facts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/facts.py $TICKERS
+        env: {TICKERS: '${{ github.event.inputs.tickers }}'}
+      - name: commit facts
+        run: |
+          git config user.name "moo-yong-bot"; git config user.email "actions@users.noreply.github.com"
+          git add docs/facts.json; git commit -m "facts $(TZ=Asia/Bangkok date +%F)" && (git pull --rebase -q origin main; git push) || echo "nothing to commit"
