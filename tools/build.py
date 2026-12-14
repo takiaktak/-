@@ -85,7 +85,7 @@ def speak(text,out):
     subprocess.run(args+['-filter_complex',flt,'-map','[o]','-b:a','128k',out],check=True)
 def main(ep_path):
     global SHOW
-    ep=json.load(open(ep_path,encoding='utf-8')); SHOW=ep.get('show',SHOW); lesson=ep.get('lesson'); date=('learn-'+lesson) if lesson else ep['date']; segs=ep['segments']
+    ep=json.load(open(ep_path,encoding='utf-8')); SHOW=ep.get('show',SHOW); lesson=ep.get('lesson'); slot=ep.get('slot',''); date=('learn-'+lesson) if lesson else ep['date']+('-'+slot if slot else ''); segs=ep['segments']
     tmp=f'/tmp/build-{date}'; shutil.rmtree(tmp,ignore_errors=True); os.makedirs(tmp)
     parts=[]
     for i,seg in enumerate(segs):
@@ -111,10 +111,10 @@ def main(ep_path):
     if dur>15*60: raise SystemExit(f'clip too long: {dur:.0f}s (max 15 min)')
     if lesson:
         print('built lesson',out,round(dur),'s'); return
-    if not LESSON_RUN: json.dump({'date':date,'video':f'clips/{date}.mp4','preview':f'clips/{date}.jpg','duration_ms':int(dur*1000),'text':ep.get('text','')},open('docs/latest.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
-    # keep only last 14 clips
+    if not LESSON_RUN: json.dump({'date':ep['date'],'video':f'clips/{date}.mp4','preview':f'clips/{date}.jpg','duration_ms':int(dur*1000),'text':ep.get('text','')},open('docs/latest-am.json' if slot=='am' else 'docs/latest.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+    # keep only last 14 days (evening + morning clips)
     clips=sorted(f for f in os.listdir('docs/clips') if f.endswith('.mp4') and not f.startswith('learn-'))
-    for old in clips[:-14]:
+    for old in clips[:-28]:
         for ext in ('.mp4','.jpg'):
             p='docs/clips/'+old[:-4]+ext
             if os.path.exists(p): os.remove(p)
