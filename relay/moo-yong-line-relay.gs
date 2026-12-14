@@ -528,7 +528,10 @@ function sendMorningReport() {
   var vid = morningClipMsg_(base, today);                                         // 🎬 คลิปเช้า (ถ้าทำเสร็จแล้ว ส่งพร้อมกันในข้อความเดียว ไม่เปลืองโควตา)
   var msgs = splitLong_(String(ep.text || '')).slice(0, vid ? 4 : 5).map(function (t) { return { type: 'text', text: t }; });
   if (vid) msgs.push(vid);
-  var res = sendToRecipients_(msgs, 'morning');                                             // 📣 เจ้าของ + เพื่อนที่แอดมินเลือก (พิมพ์ "คนรับรายงาน")
+  var own = null, ot = ep.owner_enc ? ownerDecrypt_(ep.owner_enc, ep.nonce || ep.date) : '';   // 🎯 ฟันธงฉบับเต็ม (เข้ารหัส อ่านได้เฉพาะบอท) → เจ้าของคนเดียว
+  if (ot) { own = splitLong_(ot).slice(0, vid ? 4 : 5).map(function (t) { return { type: 'text', text: t }; }); if (vid) own.push(vid); }
+  else if (ep.owner_enc) logErr_('ถอดรหัสฟันธงของเจ้าของไม่ได้ (เช็ก OWNER_KEY) ส่งฉบับทั่วไปแทน');
+  var res = sendToRecipients_(msgs, 'morning', own);                                             // 📣 เจ้าของ + เพื่อนที่แอดมินเลือก (พิมพ์ "คนรับรายงาน")
   if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); if (vid) props.setProperty('AM_CLIP_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว (' + (res.mode || 'เจ้าของ') + ')' + (vid ? ' + คลิปเช้า' : '')); }
   else logErr_('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
@@ -708,6 +711,7 @@ function handleLineEvents_(payload) {
       if (!chatQuotaOk_(uid)) { replyLine_(ev.replyToken, ['วันนี้หมูหยองตอบคุณ ' + prof.displayName + ' ครบโควตาแล้วครับ 🐷💤 พรุ่งนี้ทักมาใหม่ได้เลยครับ']); return; }
       var ai;
       try { ai = analyzeImageText_(imgCtx, prof.displayName, q); } catch (errA) { logErr_(errA); ai = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองสั่งใหม่อีกสักครู่นะครับ'; }
+      if (inGroup || uid !== prop_('LINE_TO', '')) ai = friendAns_(ai);
       ai = '🖼️ ' + (viaVoice ? '🎤 ได้ยินว่า "' + q + '" (จากรูปล่าสุด)\n\n' : '(จากรูปล่าสุด)\n\n') + ai;
       replyLine_(ev.replyToken, splitLong_(ai).slice(0, 5));
       if (inGroup) markFollow_(ev.source, uid);
@@ -737,6 +741,7 @@ function handleLineEvents_(payload) {
     try { ans = teachMode ? askTeacher_(q, prof.displayName) : /ละเอียด|เจาะลึก|ลึกๆ|ขอลึก|deep/i.test(q) ? askGemini_(q, prof.displayName) : askFast_(q, prof.displayName); console.log('ตอบใน ' + (Date.now() - t0) + ' ms'); }
     catch (err) { logErr_(err); ans = 'ขอโทษครับ 🙏 ตอนนี้หมูหยองคิดไม่ออก ลองถามใหม่อีกสักครู่นะครับ'; }
     if (viaVoice) ans = '🎤 ได้ยินว่า "' + q + '"\n\n' + ans;
+    if (inGroup || uid !== prop_('LINE_TO', '')) ans = friendAns_(ans);
     CTX_TEXT_ = ''; CTX_SYM_ = '';
     var sent = replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
     try { ctxSave_(ev.source, uid, q, ans, LAST_SYM_ || cx.sym, sent); } catch (eC) { logErr_('ctx ' + eC); }
@@ -1238,6 +1243,7 @@ function handleImage_(ev, m, uid, prof) {
   var preAsk = c.get(key + '_ASK') || '';                             // คำสั่งที่พิมพ์มาก่อนส่งรูป (ถ้ามี)
   if (preAsk) c.remove(key + '_ASK');
   var ans = analyzeImageText_(txt, prof.displayName, preAsk);
+  if ((ev.source || {}).type !== 'user' || (ev.source || {}).userId !== prop_('LINE_TO', '')) ans = friendAns_(ans);
   ans = '🖼️ หมูหยองอ่านรูปแล้วครับ\n\n' + ans + '\n\n💬 สั่งต่อได้ใน 15 นาที (พิมพ์หรือส่งเสียง) เช่น "ตัวไหนควรตัดขาดทุน" หรือ "ถ้ามีเงินเพิ่ม 50,000 ควรเฉลี่ยตัวไหน"';
   replyLine_(ev.replyToken, splitLong_(ans).slice(0, 5));
   try { logChat_(prof.displayName + ' 🖼️', '(รูปภาพ) ' + txt.slice(0, 300), ans); } catch (e) { logErr_(e); }
@@ -1382,7 +1388,7 @@ function setupRichMenu8() {
 /** ส่งให้เจ้าของ (ฉบับเต็ม) + เพื่อนในรายชื่อ (ฉบับเพื่อน ตัด % พอร์ต)
  *  kind = morning | clip | amclip | alert ใช้นับโควตาตามจริง: ถ้าโควตาเหลือไม่พอสำหรับเพื่อนทุกคนถึงสิ้นเดือน + ที่กันไว้ให้เจ้าของ → ไม่ส่งเพื่อน (คืน null ให้ผู้เรียกส่งเจ้าของคนเดียว) */
 var QUOTA_PER_FRIEND_DAY = { morning: 1, amclip: 2, clip: 2, alert: 3 };   // ข้อความ/คน/วัน ของงานนี้และงานที่ตามมาทั้งวัน (ประเมินแบบเผื่อ)
-function broadcastMorning_(msgs, idsIn, kind) {
+function broadcastMorning_(msgs, idsIn, kind, ownerMsgs) {
   var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, owner = prop_('LINE_TO', '');
   kind = kind || 'morning';
   try {
@@ -1409,7 +1415,7 @@ function broadcastMorning_(msgs, idsIn, kind) {
       console.log('โควตาไม่พอส่งเพื่อน (' + kind + '): เหลือ ' + left + ' ต้องการ ' + need); return null;
     }
     var hasOwner = owner && ids.indexOf(owner) > -1;
-    if (hasOwner) { var ro = pushMessages_(msgs); if (ro.code !== 200) return ro; }   // พี่ได้ฉบับเต็ม
+    if (hasOwner) { var ro = pushMessages_(ownerMsgs || msgs); if (ro.code !== 200) return ro; }   // พี่ได้ฉบับเต็ม
     var fm = friendSafe_(msgs), r = null;                                                // เพื่อนได้ฉบับไม่มี % พอร์ต
     for (var i = 0; i < fids.length; i += 500) {
       r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/multicast', { method: 'post', contentType: 'application/json', headers: H, payload: JSON.stringify({ to: fids.slice(i, i + 500), messages: fm }), muteHttpExceptions: true });
@@ -1428,8 +1434,31 @@ function friendText_(s) {
   t = t.replace(/[•·|,]?\s*(?:ลงได้|ลงเงิน|สัดส่วน(?:เงิน)?|ทยอย(?:ซื้อ)?|แบ่งเงิน|ใส่เงิน)?\s*(?:ไม่เกิน|สูงสุด|≤|<=|~|ประมาณ|ราว)?\s*~?\d+(?:\.\d+)?\s*(?:-\s*\d+(?:\.\d+)?\s*)?%\s*(?:\/\s*ตัว|ต่อตัว|(?:ของ)?พอร์ต(?:\s*ต่อตัว)?)/g, '');
   t = t.replace(/[•·|,]?\s*ลงได้\s*ยังไม่เข้า/g, '');
   t = t.replace(/ตอนนี้\s*\d+(?:\.\d+)?\s*%\s*จนกว่า/g, 'รอจนกว่า');
+  t = t.replace(/\s*[|•·,]\s*\d+(?:\.\d+)?\s*%(?=\s*(?:\n|$))/g, '');                       // "... เป้า 57 | 5%" ท้ายบรรทัด
+  t = t.replace(/((?:ทยอย)?ซื้อ)\s*(?:ได้\s*)?(?:ไม่เกิน|≤|<=|~|ราว)?\s*\d+(?:\.\d+)?\s*%/g, '$1');   // "ซื้อ 10%"
+  t = t.replace(/\(\s*\d+(?:\.\d+)?\s*%\s*\)/g, '');                                      // "(10%)"
+  t = t.replace(/(^|[ \t:])(?:ทยอยซื้อ|ซื้อเลย|ซื้อ)(?=[ \t(]|$)/gm, '$1น่าจับตา');  // เพื่อน: ไม่ใช้คำว่าซื้อ
   t = t.replace(/[ \t]+(\|\s*)+$/gm, '').replace(/^\s*(\|\s*)+/gm, '').replace(/\(\s*\)/g, '').replace(/(\S)[ \t]{2,}/g, '$1 ').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n');
   return t;
+}
+/** คำตอบ AI ถึงเพื่อน: ตัด % พอร์ต/คำว่าซื้อ ถ้ามีการตัด ต่อท้ายหมายเหตุ */
+function friendAns_(a) { var f = friendText_(a); return f === a ? a : f + FRIEND_NOTE; }
+/** ถอดรหัสฟันธงของเจ้าของใน morning.json (SHA-256 counter stream, กุญแจใน prop OWNER_KEY; ฝั่งเขียนคือ tools/owner_enc.py) */
+function ownerDecrypt_(b64, nonce) {
+  var key = prop_('OWNER_KEY', ''); if (!key || !b64) return '';
+  try {
+    var c = Utilities.base64Decode(b64), out = [], blk = null;
+    for (var i = 0; i < c.length; i++) {
+      if (i % 32 === 0) blk = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key + ':' + nonce + ':' + (i / 32), Utilities.Charset.UTF_8);
+      out.push(c[i] ^ blk[i % 32]);
+    }
+    var t = Utilities.newBlob(out).getDataAsString('UTF-8');
+    return t.indexOf('MOOYONG1\n') === 0 ? t.slice(9) : '';
+  } catch (e) { logErr_('ownerDecrypt ' + e); return ''; }
+}
+function testOwnerDecrypt() {
+  var ep = JSON.parse(UrlFetchApp.fetch(prop_('CLIP_URL', 'https://takiaktak.github.io/-/').replace(/\/?$/, '/') + 'morning.json?t=' + Date.now()).getContentText());
+  console.log(ep.owner_enc ? (ownerDecrypt_(ep.owner_enc, ep.nonce || ep.date) || 'ถอดไม่ได้: เช็ก OWNER_KEY').slice(0, 600) : 'morning.json ยังไม่มี owner_enc');
 }
 var FRIEND_NOTE = '\n\nℹ️ ฉบับเพื่อน: ไม่บอกสัดส่วนเงินต่อพอร์ต แต่ละคนคิดจากความเสี่ยงของตัวเองนะครับ';
 function friendSafe_(msgs) {
@@ -1442,7 +1471,7 @@ function friendSafe_(msgs) {
 }
 function testFriendText() {
   ['🎯 แผน: Stop 113.96 • ขนาดไม้ 120 หุ้น (เสี่ยง 1% ของพอร์ต)\n💰 สัดส่วนเงิน: 20% ของพอร์ต (คะแนนโอกาส 5/7)',
-   'PTT Stop 31.5 | เป้า 36 | ลงได้ ≤20% พอร์ต', 'แผนเดิม: ซื้อเมื่อ SET ปิดเหนือ 1,450 แล้วทยอยไม่เกิน 5%/ตัว'].forEach(function (x) { console.log(friendText_(x)); });
+   'PTT Stop 31.5 | เป้า 36 | ลงได้ ≤20% พอร์ต', '🇹🇭 CPALL ทยอยซื้อ เข้า 52 (11 ธ.ค.) stop 49.5 เป้า 57 | 5%', '🇺🇸 LLY ซื้อ 10% stop 900 เป้า 1,100', 'แผนเดิม: ซื้อเมื่อ SET ปิดเหนือ 1,450 แล้วทยอยไม่เกิน 5%/ตัว'].forEach(function (x) { console.log(friendText_(x)); });
 }
 function testMorningQuota() { var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') };
   console.log('เพื่อนที่อนุมัติ (จะได้รายงานเช้า): ' + approvedUsers_().length + ' คน');
@@ -1638,10 +1667,10 @@ function reportRecipients_() {
   return ids;
 }
 /** ส่งรายงานให้เจ้าของ + เพื่อนที่เลือก (multicast) ถ้าโควตาไม่พอส่งเฉพาะเจ้าของ */
-function sendToRecipients_(msgs, kind) {
+function sendToRecipients_(msgs, kind, ownerMsgs) {
   var ids = reportRecipients_();
-  if (ids.length > 1) { var r = broadcastMorning_(msgs, ids, kind); if (r && r.code === 200) return r; }
-  return pushMessages_(msgs);
+  if (ids.length > 1) { var r = broadcastMorning_(msgs, ids, kind, ownerMsgs); if (r && r.code === 200) return r; }
+  return pushMessages_(ownerMsgs || msgs);
 }
 function rptFlex_() {
   var list = approvedList_().slice(0, 20), on = list.filter(function (x) { return x.on; }).length, n = on + 1;
