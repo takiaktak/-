@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""หมูหยอง daily signal scanner.
+
+Uses the same B/S rules as the TradingView indicator (moo-yong-auto-chart.pine v1.6),
+on daily bars from Yahoo Finance, and writes docs/signals.json for the morning report.
+
+B (all must hold, on a closed bar):
+  (MACD crosses above signal OR RSI crosses above 50) and 50 < RSI < 70
+  and close > EMA200 (EMA50 if EMA200 not ready) and ADX >= 20
+  and volume > SMA20(volume) (skipped when no volume) and close > open
+S (any one, on a closed bar):
+  (MACD crosses below signal OR RSI crosses below 50) and RSI < 50 and close < EMA50 and close < open
+  OR close crosses below EMA200
+  OR close < stop of the last B (stop = B close - 1.5 x ATR14)
+Signals alternate B -> S -> B (same as the Pine `lastSig` logic).
+"""
+import json
+import math
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone, timedelta
+
+BKK = timezone(timedelta(hours=7))
+
+TH = """ADVANC AOT AWC BANPU BBL BCP BCH BDMS BEM BH BJC BTS CBG CCET CENTEL COM7 CPALL CPAXT CPF CPN
+CRC DELTA EGCO GPSC GULF HMPRO IVL KBANK KCE KTB KTC LH MINT MTC OR OSP PTT PTTEP PTTGC RATCH SCB
+SCC SCGP TCAP TISCO TLI TOP TRUE TTB WHA BA BLA CK DOHOME ERW GLOBAL HANA ICHI JMART JMT KKP
+M PLANB QH RBF SAWAD SIRI SPALI STA STGT TIDLOR TQM TU VGI SPRC AP AMATA BAM CHG""".split()
+US = "SPY QQQ IWM DIA NVDA MSFT AAPL GOOGL AMZN META AVGO TSLA AMD MU TSM BRK-B JPM LLY NFLX COST V MA XOM UNH PLTR ORCL".split()
+OTHER = {
+    "^SET.BK": "SET Index", "GC=F": "ทองคำ (Gold futures)", "GLD": "GLD (ETF ทอง)",
+    "BTC-USD": "Bitcoin", "ETH-USD": "Ethereum", "SOL-USD": "Solana", "XRP-USD": "XRP",
+    "EWT": "ETF ไต้หวัน", "EWY": "ETF เกาหลี", "EWJ": "ETF ญี่ปุ่น", "VGK": "ETF ยุโรป",
+    "INDA": "ETF อินเดีย", "MCHI": "ETF จีน", "VNM": "ETF เวียดนาม", "TLT": "ETF บอนด์สหรัฐยาว",
+}
+
+EMA_F, EMA_S, RSI_LEN, ADX_LEN, ATR_LEN, VOL_LEN = 50, 200, 14, 14, 14, 20
+ADX_MIN, ATR_MULT = 20.0, 1.5
+
+
+def fetch(sym):
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+           + urllib.parse.quote(sym) + "?range=2y&interval=1d&includePrePost=false")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = json.load(r)
+            res = data["chart"]["result"][0]
+            q = res["indicators"]["quote"][0]
+            rows = []
+            for i, t in enumerate(res.get("timestamp") or []):
+                o, h, l, c, v = (q[k][i] for k in ("open", "high", "low", "close", "volume"))
+                if None in (o, h, l, c):
+                    continue
+                rows.append((t, o, h, l, c, v or 0))
+            return rows, res.get("meta", {})
+        except Exception as e:  # noqa: BLE001
+            err = e
+            time.sleep(1 + attempt)
+    raise err
+
+
+def ema(xs, n):
+    out, k, prev = [math.nan] * len(xs), 2 / (n + 1), None
+    for i, x in enumerate(xs):
+        if prev is None:
+            if i + 1 >= n:
+                prev = sum(xs[i + 1 - n:i + 1]) / n
+                out[i] = prev
+        else:
+            prev = x * k + prev * (1 - k)
+            out[i] = prev
+    return out
+
+
+def rma(xs, n):
+    out, prev, buf = [math.nan] * len(xs), None, []
+    for i, x in enumerate(xs):
+        if math.isnan(x):
+            continue
+        if prev is None:
+            buf.append(x)
+            if len(buf) == n:
+                prev = sum(buf) / n
+                out[i] = prev
+        else:
+            prev = (prev * (n - 1) + x) / n
+            out[i] = prev
+    return out
+
+
+def sma(xs, n):
+    return [sum(xs[i + 1 - n:i + 1]) / n if i + 1 >= n else math.nan for i in range(len(xs))]
+
+
+def indicators(rows):
+    o = [r[1] for r in rows]; h = [r[2] for r in rows]; l = [r[3] for r in rows]
+    c = [r[4] for r in rows]; v = [r[5] for r in rows]
+    n = len(c)
+    ef, es = ema(c, EMA_F), ema(c, EMA_S)
+    gain = [math.nan] + [max(c[i] - c[i - 1], 0) for i in range(1, n)]
+    loss = [math.nan] + [max(c[i - 1] - c[i], 0) for i in range(1, n)]
+    ag, al = rma(gain, RSI_LEN), rma(loss, RSI_LEN)
+    rsi = [100 - 100 / (1 + ag[i] / al[i]) if al[i] and not math.isnan(al[i]) else (100.0 if al[i] == 0 else math.nan) for i in range(n)]
+    m12, m26 = ema(c, 12), ema(c, 26)
+    macd = [m12[i] - m26[i] for i in range(n)]
+    first = next((i for i, x in enumerate(macd) if not math.isnan(x)), n)
+    sig_part = ema(macd[first:], 9)
+    sig = [math.nan] * first + sig_part
+    tr = [h[0] - l[0]] + [max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])) for i in range(1, n)]
+    atr = rma(tr, ATR_LEN)
+    up = [math.nan] + [h[i] - h[i - 1] for i in range(1, n)]
+    dn = [math.nan] + [l[i - 1] - l[i] for i in range(1, n)]
+    pdm = [math.nan] + [up[i] if up[i] > dn[i] and up[i] > 0 else 0 for i in range(1, n)]
+    mdm = [math.nan] + [dn[i] if dn[i] > up[i] and dn[i] > 0 else 0 for i in range(1, n)]
+    trr = rma([math.nan] + tr[1:], ADX_LEN)
+    pdi = [100 * a / t if t else math.nan for a, t in zip(rma(pdm, ADX_LEN), trr)]
+    mdi = [100 * a / t if t else math.nan for a, t in zip(rma(mdm, ADX_LEN), trr)]
+    dx = [abs(p - m) / (p + m) * 100 if (p + m) else 0 for p, m in zip(pdi, mdi)]
+    adx = rma(dx, ADX_LEN)
+    vavg = sma(v, VOL_LEN)
+    return dict(o=o, h=h, l=l, c=c, v=v, ef=ef, es=es, rsi=rsi, macd=macd, sig=sig, atr=atr,
+                pdi=pdi, mdi=mdi, adx=adx, vavg=vavg)
+
+
+def cross_over(a, b, i):
+    return a[i] > b[i] and a[i - 1] <= b[i - 1]
+
+
+def cross_under(a, b, i):
+    return a[i] < b[i] and a[i - 1] >= b[i - 1]
+
+
+def scan(rows):
+    d = indicators(rows)
+    c, o, n = d["c"], d["o"], len(rows)
+    fifty = [50.0] * n
+    last_sig, stop, events = 0, math.nan, []
+    for i in range(1, n):
+        vals = [d[k][i] for k in ("rsi", "macd", "sig", "adx", "ef")] + [d[k][i - 1] for k in ("rsi", "macd", "sig")]
+        if any(math.isnan(x) for x in vals):
+            continue
+        long_ref = d["es"][i] if not math.isnan(d["es"][i]) else d["ef"][i]
+        has_vol = d["v"][i] > 0 and not math.isnan(d["vavg"][i]) and d["vavg"][i] > 0
+        vol_ok = (not has_vol) or d["v"][i] > d["vavg"][i]
+        rsi = d["rsi"][i]
+        macd_up, macd_dn = cross_over(d["macd"], d["sig"], i), cross_under(d["macd"], d["sig"], i)
+        rsi_up, rsi_dn = cross_over(d["rsi"], fifty, i), cross_under(d["rsi"], fifty, i)
+        brk_es = (not math.isnan(d["es"][i - 1])) and cross_under(c, d["es"], i)
+        stop_hit = last_sig == 1 and not math.isnan(stop) and c[i] < stop
+        buy = (macd_up or rsi_up) and 50 < rsi < 70 and c[i] > long_ref and d["adx"][i] >= ADX_MIN and vol_ok and c[i] > o[i]
+        sell = ((macd_dn or rsi_dn) and rsi < 50 and c[i] < d["ef"][i] and c[i] < o[i]) or brk_es or stop_hit
+        if buy and last_sig != 1:
+            last_sig, stop = 1, c[i] - ATR_MULT * d["atr"][i]
+            events.append((i, "B", "ซื้อ"))
+        elif sell and last_sig != -1:
+            why = "หลุดจุดตัดขาดทุน" if stop_hit else ("หลุด EMA200" if brk_es else "โมเมนตัมหักลง+หลุด EMA50")
+            last_sig, stop = -1, math.nan
+            events.append((i, "S", why))
+    return d, events
+
+
+def r(x, nd=2):
+    return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(x, nd)
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    universe = [(s + ".BK", s, "หุ้นไทย") for s in TH] + [(s, s, "หุ้นสหรัฐ/ETF") for s in US] + \
+               [(s, name, "อื่นๆ") for s, name in OTHER.items()]
+    out, fails = [], []
+    for ysym, name, group in universe:
+        try:
+            rows, meta = fetch(ysym)
+        except Exception as e:  # noqa: BLE001
+            fails.append(f"{ysym}: {e}")
+            continue
+        # crypto trades 24/7: drop today's unfinished UTC bar so signals use closed bars only
+        if ysym.endswith("-USD") and rows and datetime.fromtimestamp(rows[-1][0], timezone.utc).date() == now.date():
+            rows = rows[:-1]
+        if len(rows) < 60:
+            fails.append(f"{ysym}: only {len(rows)} bars")
+            continue
+        d, events = scan(rows)
+        i = len(rows) - 1
+        tz = timezone(timedelta(seconds=meta.get("gmtoffset", 0)))
+        dates = [datetime.fromtimestamp(t[0], tz).strftime("%Y-%m-%d") for t in rows]
+        last_ev = events[-1] if events else None
+        c, ef, es, adx = d["c"][i], d["ef"][i], d["es"][i], d["adx"][i]
+        hh = max(d["h"][-20:]) > max(d["h"][-40:-20]) and min(d["l"][-20:]) > min(d["l"][-40:-20])
+        crit = {
+            "1_ema": (not math.isnan(es)) and c > ef > es,
+            "2_hhhl": hh,
+            "3_adx": (not math.isnan(adx)) and adx >= ADX_MIN and d["pdi"][i] > d["mdi"][i],
+            "4_vol": d["v"][i] > 0 and not math.isnan(d["vavg"][i]) and sum(d["v"][-5:]) / 5 > d["vavg"][i] and c > d["c"][-6],
+        }
+        atr = d["atr"][i]
+        out.append({
+            "symbol": name, "yahoo": ysym, "group": group, "date": dates[i],
+            "close": r(c, 4), "chg_pct": r((c / d["c"][i - 1] - 1) * 100),
+            "ema50": r(ef, 4), "ema200": r(es, 4), "rsi": r(d["rsi"][i], 1), "adx": r(adx, 1),
+            "di_plus": r(d["pdi"][i], 1), "di_minus": r(d["mdi"][i], 1),
+            "atr": r(atr, 4), "atr_pct": r(atr / c * 100), "vol_ratio": r(d["v"][i] / d["vavg"][i]) if d["vavg"][i] else None,
+            "stop_ref": r(c - ATR_MULT * atr, 4), "criteria": crit, "chart_pass": sum(crit.values()),
+            "last_signal": None if not last_ev else {"type": last_ev[1], "why": last_ev[2], "date": dates[last_ev[0]], "bars_ago": i - last_ev[0], "price": r(d["c"][last_ev[0]], 4)},
+            "fresh": bool(last_ev and i - last_ev[0] == 0),
+        })
+        time.sleep(0.25)
+    fresh_b = [x for x in out if x["fresh"] and x["last_signal"]["type"] == "B"]
+    fresh_s = [x for x in out if x["fresh"] and x["last_signal"]["type"] == "S"]
+    recent = [x for x in out if x["last_signal"] and 1 <= x["last_signal"]["bars_ago"] <= 4]
+
+    def line(x):
+        return f"{x['symbol']} {x['close']} ({x['date']})"
+    summary = ["สัญญาณซื้อ: " + (", ".join(line(x) for x in fresh_b) or "ไม่มี"),
+               "สัญญาณขาย: " + (", ".join(line(x) for x in fresh_s) or "ไม่มี")]
+    doc = {"generated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "generated_bkk": now.astimezone(BKK).strftime("%Y-%m-%d %H:%M"),
+           "rules": "same as moo-yong-auto-chart.pine v1.6 B/S (daily bars, closed bars only)",
+           "summary": summary,
+           "fresh_buy": [x["symbol"] for x in fresh_b], "fresh_sell": [x["symbol"] for x in fresh_s],
+           "recent": [{"symbol": x["symbol"], **x["last_signal"]} for x in recent],
+           "count": len(out), "failed": fails, "items": out}
+    with open("docs/signals.json", "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+    print("\n".join(summary))
+    print(f"scanned {len(out)}, failed {len(fails)}")
+    for x in fails:
+        print("  fail", x)
+    return 0 if out else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
