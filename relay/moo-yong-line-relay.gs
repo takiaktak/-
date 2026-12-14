@@ -724,6 +724,10 @@ function handleLineEvents_(payload) {
       replyLine_(ev.replyToken, [LEARN_MSG]);                         // ส่งลิงก์ห้องเรียน ไม่ต้องใช้ AI (ฟรี)
       return;
     }
+    if (!pasted && /^(⚡\s*)?(สัญญาณด่วน|สัญญาณล่าสุด|สัญญาณซื้อขาย|สัญญาณวันนี้)$/.test(q)) {   // ⚡ สัญญาณด่วนกราฟ 1 ชม. (ฟรี ไม่ใช้ AI)
+      var fst = fastReplyText_(); if (inGroup || uid !== prop_('LINE_TO', '')) fst = friendText_(fst) + FRIEND_NOTE;
+      replyLine_(ev.replyToken, splitLong_(fst).slice(0, 3)); return;
+    }
     if (!pasted && !teachMode && screenWanted_(q)) {                  // 🔎 คัดหุ้นจากกราฟจริง (ฟรี ไม่ใช้ AI)
       var scr = screenStocks_(q); if (inGroup || uid !== prop_('LINE_TO', '')) scr = friendText_(scr) + FRIEND_NOTE; var sid = replyLine_(ev.replyToken, splitLong_(scr).slice(0, 5));
       try { ctxSave_(ev.source, uid, q, scr, '', sid); } catch (eS) {}
@@ -1409,7 +1413,7 @@ function broadcastMorning_(msgs, idsIn, kind, ownerMsgs) {
       var wk = 'QUOTA_WARN_' + kind, ym = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM');
       if (prop_(wk, '') !== ym) {
         PropertiesService.getScriptProperties().setProperty(wk, ym);
-        var name = { morning: 'รายงานเช้า', clip: 'คลิปเย็น', amclip: 'คลิปเช้า', alert: 'แจ้งเตือนกราฟ' }[kind] || kind;
+        var name = { morning: 'รายงานเช้า', clip: 'คลิปเย็น', amclip: 'คลิปเช้า', alert: 'แจ้งเตือนกราฟ', fast: 'สัญญาณด่วน' }[kind] || kind;
         pushMessages_([{ type: 'text', text: '⚠️ โควตา LINE เดือนนี้เหลือ ' + left + ' ข้อความ ไม่พอส่ง' + name + 'ให้เพื่อน ' + friends + ' คนจนสิ้นเดือน (ต้องใช้ราว ' + need + ' รวมที่กันไว้ให้พี่)\nหมูหยองเลยส่งให้พี่คนเดียวไปก่อนครับ ลดคนรับได้ที่คำสั่ง "คนรับรายงาน"' }]);
       }
       console.log('โควตาไม่พอส่งเพื่อน (' + kind + '): เหลือ ' + left + ' ต้องการ ' + need); return null;
@@ -1850,3 +1854,121 @@ function testAdminFlex() {
     headers: { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') }, payload: JSON.stringify({ messages: [inviteFlex_(), adminFlex_()] }) });
   console.log('validate ' + r.getResponseCode() + ' ' + r.getContentText() + ' | ผู้ดูแล ' + adminList_().length + ' คน');
 }
+
+/* ===== ⚡ สัญญาณด่วน (กราฟ 1 ชม.): สแกนหุ้นไทยทุก 15 นาทีช่วงตลาดเปิด แล้วแจ้ง LINE รวมเป็นข้อความเดียว =====
+ * ใช้สูตร B/S เดียวกับอินดิเคเตอร์หมูหยอง (MACD/RSI50 + EMA200 + ADX + วอลุ่ม, ขาย = หักลง/หลุด EMA200/โดน stop)
+ * ดูเฉพาะแท่งที่ปิดแล้ว ส่งเฉพาะสัญญาณใหม่ที่ยังไม่เคยแจ้ง
+ * Props (ไม่บังคับ): FAST_TF = 60 (นาที: 15/30/60), FAST_MAX_DAY = 4 (push/วัน), FAST_MIN_LEFT = 40 (โควตาต้องเหลือเกินนี้), FAST_ALERT = off ปิด
+ * ติดตั้ง: กดรัน setupFastSignalTrigger หนึ่งครั้ง | พิมพ์ "สัญญาณด่วน" ใน LINE = ดูรายการล่าสุด (ตอบฟรี ไม่กินโควตา)
+ */
+function fsEma_(a, n) { var o = [], k = 2 / (n + 1), p = NaN, s = 0, c = 0; for (var i = 0; i < a.length; i++) { var x = a[i]; if (isNaN(x)) { o.push(NaN); continue; } if (c < n) { s += x; c++; if (c === n) p = s / n; o.push(c === n ? p : NaN); } else { p = x * k + p * (1 - k); o.push(p); } } return o; }
+function fsRma_(a, n) { var o = [], p = NaN, s = 0, c = 0; for (var i = 0; i < a.length; i++) { var x = a[i]; if (isNaN(x)) { o.push(NaN); continue; } if (c < n) { s += x; c++; if (c === n) p = s / n; o.push(c === n ? p : NaN); } else { p = (p * (n - 1) + x) / n; o.push(p); } } return o; }
+function fsSma_(a, n) { var o = [], s = 0; for (var i = 0; i < a.length; i++) { s += a[i]; if (i >= n) s -= a[i - n]; o.push(i >= n - 1 ? s / n : NaN); } return o; }
+/** คืนสัญญาณของแท่งสุดท้าย {sig: 1 ซื้อ | -1 ขาย | 0, why, stop, tgt} สูตรเดียวกับ chart.html / Pine */
+function bsSignal_(b) {
+  var N = b.length, o = [], h = [], l = [], c = [], v = [];
+  b.forEach(function (x) { o.push(x.o); h.push(x.h); l.push(x.l); c.push(x.c); v.push(x.v || 0); });
+  var emaF = fsEma_(c, 50), emaS = fsEma_(c, 200), e12 = fsEma_(c, 12), e26 = fsEma_(c, 26);
+  var macd = e12.map(function (x, i) { return x - e26[i]; }), sig = fsEma_(macd, 9);
+  var u = [NaN], d = [NaN], tr = [NaN], pdm = [NaN], mdm = [NaN];
+  for (var i = 1; i < N; i++) {
+    var ch = c[i] - c[i - 1]; u.push(Math.max(ch, 0)); d.push(Math.max(-ch, 0));
+    tr.push(Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+    var up = h[i] - h[i - 1], dn = l[i - 1] - l[i]; pdm.push(up > dn && up > 0 ? up : 0); mdm.push(dn > up && dn > 0 ? dn : 0);
+  }
+  var ru = fsRma_(u, 14), rd = fsRma_(d, 14), rs = ru.map(function (x, i) { return rd[i] === 0 ? 100 : x === 0 ? 0 : 100 - 100 / (1 + x / rd[i]); });
+  var atr = fsRma_(tr, 14), rp = fsRma_(pdm, 14), rm = fsRma_(mdm, 14);
+  var dx = rp.map(function (x, i) { var p = 100 * x / atr[i], m = 100 * rm[i] / atr[i], s = p + m; return isNaN(s) ? NaN : s === 0 ? 0 : 100 * Math.abs(p - m) / s; });
+  var adx = fsRma_(dx, 14), volAvg = fsSma_(v, 20), hasVol = v.some(function (x) { return x > 0; });
+  var X = function (a, bb, i) { return a[i - 1] <= bb[i - 1] && a[i] > bb[i]; }, XU = function (a, bb, i) { return a[i - 1] >= bb[i - 1] && a[i] < bb[i]; };
+  var last = 0, sigBar = -1, sigStop = NaN, why = '', R = { sig: 0 };
+  for (i = 1; i < N; i++) {
+    var longRef = isNaN(emaS[i]) ? emaF[i] : emaS[i];
+    if (isNaN(longRef) || isNaN(rs[i]) || isNaN(sig[i - 1]) || isNaN(adx[i])) continue;
+    var volOk = !(hasVol && volAvg[i] > 0) || v[i] > volAvg[i];
+    var mUp = X(macd, sig, i), rUp = rs[i - 1] <= 50 && rs[i] > 50, mDn = XU(macd, sig, i), rDn = rs[i - 1] >= 50 && rs[i] < 50;
+    var buy = (mUp || rUp) && rs[i] > 50 && rs[i] < 70 && c[i] > longRef && adx[i] >= 20 && volOk && c[i] > o[i];
+    var stopHit = last === 1 && !isNaN(sigStop) && c[i] < sigStop, brk = !isNaN(emaS[i - 1]) && c[i - 1] >= emaS[i - 1] && c[i] < emaS[i];
+    var sell = ((mDn || rDn) && rs[i] < 50 && c[i] < emaF[i] && c[i] < o[i]) || brk || stopHit;
+    if (buy && last !== 1) {
+      last = 1; sigBar = i; sigStop = c[i] - 1.5 * atr[i];
+      if (i === N - 1) R = { sig: 1, why: (mUp ? 'MACD ตัดขึ้น' : 'RSI ข้าม 50') + ' เหนือ EMA200, RSI ' + rs[i].toFixed(0) + ', ADX ' + adx[i].toFixed(0) + (hasVol ? ', วอลุ่มเข้า' : ''), stop: sigStop, tgt: c[i] + 2 * (c[i] - sigStop) };
+    } else if (sell && last !== -1) {
+      last = -1; sigBar = i; sigStop = NaN;
+      if (i === N - 1) R = { sig: -1, why: stopHit ? 'หลุด Stop 1.5×ATR' : brk ? 'หลุด EMA200' : (mDn ? 'MACD ตัดลง' : 'RSI หลุด 50') + ' ใต้ EMA50, RSI ' + rs[i].toFixed(0) };
+    }
+  }
+  return R;
+}
+function fastTf_() { var t = String(prop_('FAST_TF', '60')); return /^(15|30|60)$/.test(t) ? t : '60'; }
+/** สแกนรายชื่อหุ้นไทย (+ ⭐ จากรายงานเช้า) บนกราฟ FAST_TF นาที คืน {buy:[], sell:[], n, at} เฉพาะแท่งที่ปิดแล้ว */
+function fastScan_() {
+  var tf = fastTf_(), list = SCREEN_TH.slice(), now = Date.now() / 1000;
+  try { (morningText_().match(/⭐+[^\n]*/g) || []).forEach(function (ln) { (ln.match(/\b[A-Z]{2,8}\b/g) || []).forEach(function (t) { if (list.indexOf(t) < 0 && !/^(SET|KS|EMA|RSI|ATR|US|BTC|ETF|ESG|VIX|THB|USD|ADX|MACD)$/.test(t)) list.push(t); }); }); } catch (e) {}
+  list = list.slice(0, 70);
+  var reqs = list.map(function (t) { return { url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(t + '.BK') + '?range=60d&interval=' + tf + 'm', muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } }; });
+  var resps = UrlFetchApp.fetchAll(reqs), out = { buy: [], sell: [], n: 0, at: '' };
+  resps.forEach(function (r, k) {
+    try {
+      if (r.getResponseCode() !== 200) return;
+      var res = JSON.parse(r.getContentText()).chart.result[0], q = res.indicators.quote[0], ts = res.timestamp || [], b = [];
+      for (var i = 0; i < ts.length; i++) if (q.close[i] != null && q.open[i] != null && q.high[i] != null && q.low[i] != null) b.push({ t: ts[i], o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] || 0 });
+      while (b.length && b[b.length - 1].t + Number(tf) * 60 > now) b.pop();     // ตัดแท่งที่ยังไม่ปิด
+      if (b.length < 120) return;
+      out.n++;
+      var s = bsSignal_(b); if (!s.sig) return;
+      var lb = b[b.length - 1], at = Utilities.formatDate(new Date(lb.t * 1000), 'Asia/Bangkok', 'd MMM HH:mm');
+      var row = { t: list[k], p: lb.c, bar: lb.t, at: at, why: s.why, stop: s.stop, tgt: s.tgt };
+      (s.sig > 0 ? out.buy : out.sell).push(row);
+      if (!out.at || lb.t > out.atT) { out.at = at; out.atT = lb.t; }
+    } catch (e) {}
+  });
+  return out;
+}
+function fastText_(s, onlyNew) {
+  var tf = fastTf_(), L = [];
+  L.push('⚡ หมูหยองสัญญาณด่วน (กราฟ ' + (tf === '60' ? '1 ชม.' : tf + ' นาที') + ')' + (s.at ? ' แท่งปิด ' + s.at : ''));
+  L.push('🟢 สัญญาณซื้อ: ' + (s.buy.length ? s.buy.map(function (r) { return r.t + ' ' + fmt_(r.p); }).join(', ') : '-'));
+  L.push('🔴 สัญญาณขาย: ' + (s.sell.length ? s.sell.map(function (r) { return r.t + ' ' + fmt_(r.p); }).join(', ') : '-'));
+  if (s.buy.length || s.sell.length) L.push('');
+  s.buy.slice(0, 8).forEach(function (r) { L.push('🟢 ' + r.t + ': ' + r.why + '\n   Stop ' + fmt_(r.stop) + ' | เป้า ' + fmt_(r.tgt) + ' (R:R 1:2)'); });
+  s.sell.slice(0, 8).forEach(function (r) { L.push('🔴 ' + r.t + ': ' + r.why); });
+  L.push('\nสแกน ' + s.n + ' ตัว ' + (onlyNew ? 'แจ้งเฉพาะสัญญาณใหม่' : 'สัญญาณจากแท่งล่าสุดที่ปิดแล้ว') + ' | สัญญาณกราฟสั้นหลอกบ่อย ใช้คู่กับแนวโน้มรายวัน, เสี่ยง ≤1%/ไม้\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)');
+  return L.join('\n');
+}
+/** ทริกเกอร์ทุก 15 นาที: เฉพาะ จ.–ศ. 10:15–17:00 น. (เวลาไทย) */
+function fastSignalTick() {
+  if (String(prop_('FAST_ALERT', 'on')).toLowerCase() === 'off') return;
+  var now = new Date(), dow = Utilities.formatDate(now, 'Asia/Bangkok', 'u'), hm = Number(Utilities.formatDate(now, 'Asia/Bangkok', 'HHmm'));
+  if (dow > 5 || hm < 1015 || hm > 1700) return;
+  var day = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyyMMdd'), sp = PropertiesService.getScriptProperties();
+  var sent = sp.getProperty('FAST_SENT_' + day) || '0';
+  if (Number(sent) >= Number(prop_('FAST_MAX_DAY', '4'))) return;
+  try {
+    var s = fastScan_(), c = CacheService.getScriptCache();
+    try { c.put('FAST_LAST', JSON.stringify(s), 21600); } catch (e) {}
+    var fresh = function (r, side) { var k = 'FSEEN_' + side + '_' + r.t + '_' + r.bar; if (c.get(k)) return false; c.put(k, '1', 21600); return true; };
+    var nb = s.buy.filter(function (r) { return fresh(r, 'B'); }), ns = s.sell.filter(function (r) { return fresh(r, 'S'); });
+    if (!nb.length && !ns.length) return;
+    var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') };
+    var q = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota', { headers: H, muteHttpExceptions: true }).getContentText());
+    var used = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota/consumption', { headers: H, muteHttpExceptions: true }).getContentText()).totalUsage || 0;
+    if (q.type === 'limited' && Number(q.value) - used < Number(prop_('FAST_MIN_LEFT', '40'))) { console.log('โควตาเหลือน้อย ข้ามสัญญาณด่วน'); return; }
+    var msgs = splitLong_(fastText_({ buy: nb, sell: ns, n: s.n, at: s.at }, true)).slice(0, 2).map(function (t) { return { type: 'text', text: t }; });
+    var ids = alertFriendsOk_(), r = ids ? broadcastMorning_(msgs, ids, 'fast') : null;
+    if (!r || r.code !== 200) r = pushMessages_(msgs);
+    sp.setProperty('FAST_SENT_' + day, String(Number(sent) + 1));
+    console.log('สัญญาณด่วน ซื้อ ' + nb.length + ' ขาย ' + ns.length + ' → ' + r.code + ' ' + (r.mode || 'เจ้าของ'));
+  } catch (e) { logErr_('fastSignalTick ' + e); }
+}
+/** ตอบคำสั่ง "สัญญาณด่วน" (reply ฟรี) */
+function fastReplyText_() {
+  var hit = CacheService.getScriptCache().get('FAST_LAST'), s = hit ? JSON.parse(hit) : fastScan_();
+  return fastText_(s, false);
+}
+function setupFastSignalTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'fastSignalTick') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('fastSignalTick').timeBased().everyMinutes(15).create();
+  console.log('ตั้งสแกนสัญญาณด่วนทุก 15 นาที (จ.–ศ. 10:15–17:00) แล้ว');
+}
+function testFastScan() { var t0 = Date.now(), s = fastScan_(); console.log(fastText_(s, false)); console.log('ใช้เวลา ' + (Date.now() - t0) + ' ms, ซื้อ ' + s.buy.length + ' ขาย ' + s.sell.length); }
