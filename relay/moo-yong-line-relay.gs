@@ -525,17 +525,38 @@ function sendMorningReport() {
   if (r.getResponseCode() !== 200) { logErr_('อ่าน morning.json ไม่ได้ ' + r.getResponseCode()); return; }
   var ep = JSON.parse(r.getContentText());
   if (ep.date !== today) { console.log('รายงานเช้ายังไม่พร้อม (ล่าสุด ' + ep.date + ')'); return; }
-  var msgs = splitLong_(String(ep.text || '')).slice(0, 5).map(function (t) { return { type: 'text', text: t }; });
+  var vid = morningClipMsg_(base, today);                                         // 🎬 คลิปเช้า (ถ้าทำเสร็จแล้ว ส่งพร้อมกันในข้อความเดียว ไม่เปลืองโควตา)
+  var msgs = splitLong_(String(ep.text || '')).slice(0, vid ? 4 : 5).map(function (t) { return { type: 'text', text: t }; });
+  if (vid) msgs.push(vid);
   var res = sendToRecipients_(msgs);                                             // 📣 เจ้าของ + เพื่อนที่แอดมินเลือก (พิมพ์ "คนรับรายงาน")
-  if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว (' + (res.mode || 'เจ้าของ') + ')'); }
+  if (res.code === 200) { props.setProperty('MORNING_SENT_DATE', today); if (vid) props.setProperty('AM_CLIP_SENT_DATE', today); console.log('ส่งรายงานเช้า ' + today + ' แล้ว (' + (res.mode || 'เจ้าของ') + ')' + (vid ? ' + คลิปเช้า' : '')); }
   else logErr_('ส่งรายงานเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
 }
 /** ทำงานทุกนาที แต่ลงมือเฉพาะ 09:59–11:59: 10:00 ตรงส่งรายงานเช้า, ถ้า 10:10 ยังไม่มีไฟล์ของวันนี้ ส่งแจ้งเจ้าของ 1 บรรทัดว่าล่าช้า */
+/** คลิปเช้า: อ่าน latest-am.json ถ้าเป็นของวันนี้ คืนข้อความวิดีโอ LINE, ไม่งั้น null */
+function morningClipMsg_(base, today) {
+  try {
+    var r = UrlFetchApp.fetch(base + 'latest-am.json?t=' + Date.now(), { muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return null;
+    var c = JSON.parse(r.getContentText());
+    if (c.date !== today || !c.video) return null;
+    return { type: 'video', originalContentUrl: base + c.video, previewImageUrl: base + c.preview };
+  } catch (e) { return null; }
+}
+/** ถ้ารายงานเช้าส่งไปแล้วแต่คลิปเช้ายังไม่เสร็จตอนนั้น ส่งคลิปตามไปทีหลัง (ถึง 11:59) */
+function sendMorningClipLate_() {
+  var base = prop_('CLIP_URL', 'https://takiaktak.github.io/-/'); if (base.slice(-1) !== '/') base += '/';
+  var props = PropertiesService.getScriptProperties(), today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  if (props.getProperty('AM_CLIP_SENT_DATE') === today) return;
+  var vid = morningClipMsg_(base, today); if (!vid) return;
+  var res = sendToRecipients_([{ type: 'text', text: '🎬 คลิปสรุปข่าวเช้าวันนี้ จากพ่อหนุ่มหัวหยองครับ' }, vid]);
+  if (res.code === 200) props.setProperty('AM_CLIP_SENT_DATE', today); else logErr_('ส่งคลิปเช้าไม่สำเร็จ ' + res.code + ': ' + res.body);
+}
 function morningTick() {
   var hm = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm'));
   if (hm < 959 || hm > 1159) return;
   var props = PropertiesService.getScriptProperties(), today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  if (props.getProperty('MORNING_SENT_DATE') === today) return;
+  if (props.getProperty('MORNING_SENT_DATE') === today) { if (hm % 5 === 0) { try { sendMorningClipLate_(); } catch (e) { logErr_('amclip ' + e); } } return; }
   if (hm >= 1000) { try { sendMorningReport(); } catch (e) { logErr_('morning ' + e); } }
   if (hm >= 1010 && props.getProperty('MORNING_SENT_DATE') !== today && props.getProperty('MORNING_DELAY_DATE') !== today) {
     var r = pushMessages_([{ type: 'text', text: '⏳ รายงานเช้าวันนี้ล่าช้านิดหนึ่งครับ 🐷 หมูหยองกำลังตามอยู่ ได้แล้วจะส่งให้ทันที' }]);
@@ -555,6 +576,7 @@ function setupMorningTrigger() {
 /** กดรันเพื่อส่งรายงานเช้าล่าสุดทันที (ใช้ทดสอบ) */
 function testSendMorningNow() {
   PropertiesService.getScriptProperties().deleteProperty('MORNING_SENT_DATE');
+  PropertiesService.getScriptProperties().deleteProperty('AM_CLIP_SENT_DATE');
   sendMorningReport();
 }
 
