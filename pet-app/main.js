@@ -26,9 +26,18 @@ let cfg = { walk: true, style: 'boyphoto', sound: true, v: 4 };
 function loadCfg() { try { const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); if (!o.v || o.v < 4 || !STYLES[o.style]) { o.style = 'boyphoto'; o.v = 4; } if (!o.v) delete o.pos; cfg = { ...cfg, ...o }; } catch (e) {} }
 function saveCfg() { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) {} }
 
+// กันค่าตำแหน่งเสีย (NaN) ที่ทำให้เด้งป๊อปอัป "A JavaScript error occurred": ถ้าเสียให้กลับมุมขวาล่าง
+function fixPos() {
+  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) { const a = screen.getPrimaryDisplay().workArea; pos = { x: a.x + a.width - PET.w - 40, y: a.y + a.height - PET.h }; homeX = pos.x; }
+  if (homeX !== null && !Number.isFinite(homeX)) homeX = pos.x;
+  if (!Number.isFinite(cur)) cur = 0; if (!Number.isFinite(vx)) vx = 0;
+}
+// ข้อผิดพลาดใดๆ ในโปรแกรมหลัก: จดไว้เงียบๆ ไม่เด้งหน้าต่างให้ต้องกด OK
+process.on('uncaughtException', e => { try { console.log('[moo] error:', e && e.stack || e); } catch (_) {} });
+process.on('unhandledRejection', e => { try { console.log('[moo] rejection:', e && e.stack || e); } catch (_) {} });
 function area() { return screen.getDisplayNearestPoint(pos ? { x: pos.x + PET.w / 2, y: pos.y + PET.h / 2 } : screen.getCursorScreenPoint()).workArea; }
 function clampPos() {
-  const a = area();
+  fixPos(); const a = area();
   pos.x = Math.round(Math.min(Math.max(pos.x, a.x - 30), a.x + a.width - PET.w + 30));
   pos.y = Math.round(Math.min(Math.max(pos.y, a.y), a.y + a.height - PET.h));
 }
@@ -41,7 +50,8 @@ function pinOnTop() {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.setFullScreenable(false);
 }
-function keepVisible() {
+function keepVisible() { try { keepVisibleInner(); } catch (e) { console.log('[moo] keepVisible:', e.message); fixPos(); } }
+function keepVisibleInner() {
   if (!win || win.isDestroyed() || userHidden) return;
   if (!win.isVisible() || win.isMinimized()) { if (win.isMinimized()) win.restore(); win.showInactive(); }
   if (!win.isAlwaysOnTop()) pinOnTop();
@@ -67,8 +77,10 @@ function create() {
 }
 
 // ---------- เดินเล่น ----------
-function tick() {
+function tick() { try { tickInner(); } catch (e) { console.log('[moo] tick:', e.message); fixPos(); } }
+function tickInner() {
   if (!win || mode !== 'pet' || dragging || !win.isVisible()) return;
+  fixPos();
   const now = Date.now();
   if (!cfg.walk) { if (vx) { vx = 0; send('walk', 0); } return; }
   if (vx === 0 && now > idleUntil) {            // เริ่มเดิน
@@ -114,7 +126,7 @@ function openChat() { userHidden = false; if (!win) create(); win.show(); if (mo
 ipcMain.on('hover', (_e, over) => { if (win && mode === 'pet' && !dragging) win.setIgnoreMouseEvents(!over, { forward: true }); });
 ipcMain.on('drag-start', () => { dragging = true; vx = 0; cur = 0; send('walk', 0); });
 ipcMain.on('drag-move', (_e, d) => { if (!win || mode !== 'pet' || !d || !isFinite(d.dx) || !isFinite(d.dy)) return; pos.x += d.dx; pos.y += d.dy; win.setPosition(Math.round(pos.x), Math.round(pos.y)); });
-ipcMain.on('drag-end', () => { dragging = false; clampPos(); homeX = pos.x; if (win) win.setPosition(pos.x, pos.y); cfg.pos = { ...pos }; saveCfg(); idleUntil = Date.now() + 5000; });
+ipcMain.on('drag-end', () => { dragging = false; clampPos(); homeX = pos.x; if (win) try { win.setPosition(Math.round(pos.x), Math.round(pos.y)); } catch (e) {} cfg.pos = { ...pos }; saveCfg(); idleUntil = Date.now() + 5000; });
 ipcMain.on('open-chat', openChat);
 ipcMain.on('close-chat', () => setMode('pet'));
 ipcMain.on('set-style', (_e, k) => { if (STYLES[k]) { cfg.style = k; saveCfg(); buildTray(); } });
