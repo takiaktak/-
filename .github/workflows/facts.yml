@@ -1,7 +1,6 @@
 name: facts
+# audit 15 ธ.ค. 2569: เลิกรันทุกเช้า (ซ้ำกับ daily-signals / signals.json) เหลือสั่งรันเองสำหรับหุ้นที่ไม่มีใน signals.json
 on:
-  schedule:
-    - cron: '30 23 * * *'   # 06:30 Bangkok (ก่อนรายงานเช้า 07:41)
   workflow_dispatch:
     inputs:
       tickers: {description: 'extra tickers e.g. "XYZ.BK NVO"', required: false, default: ''}
