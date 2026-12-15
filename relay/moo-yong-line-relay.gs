@@ -1748,7 +1748,7 @@ function screenWanted_(q) {
 function screenStocks_(q) {
   var us = /อเมริกา|สหรัฐ|\bUS\b|USA|นอก|ต่างประเทศ|nasdaq|s&p/i.test(q);
   var nm = q.match(/(\d{1,2})\s*(หุ้น|ตัว|อันดับ)/) || q.match(/top\s*(\d{1,2})/i), N = Math.max(3, Math.min(10, nm ? Number(nm[1]) : 5));
-  var c = CacheService.getScriptCache(), ck = 'SCR3_' + (us ? 'US' : 'TH'), rows = null, hit = c.get(ck);
+  var c = CacheService.getScriptCache(), ck = 'SCR4_' + (us ? 'US' : 'TH'), rows = null, hit = c.get(ck);
   if (hit) rows = JSON.parse(hit);
   if (!rows) {
     var stars = {};
@@ -1763,6 +1763,7 @@ function screenStocks_(q) {
         var res = JSON.parse(r.getContentText()).chart.result[0], qd = res.indicators.quote[0], ts = res.timestamp, tz = res.meta.exchangeTimezoneName || 'UTC', b = [];
         for (var k = 0; k < ts.length; k++) if (qd.close[k] != null && qd.open[k] != null && qd.high[k] != null && qd.low[k] != null) { var d = Utilities.formatDate(new Date(ts[k] * 1000), tz, 'yyyy-MM-dd'); if (b.length && b[b.length - 1].d === d) b.pop(); b.push({ t: d, d: d, o: qd.open[k], h: qd.high[k], l: qd.low[k], c: qd.close[k], v: qd.volume[k] || 0 }); }
         if (b.length < 120) return;
+        if (Date.now() - new Date(b[b.length - 1].d + 'T12:00:00Z').getTime() > 10 * 864e5) return;   // ข้อมูลเก่าเกิน 10 วัน (หยุดเทรด/ข้อมูลขาด) ไม่นับ
         var A = MOO.analyze(b);
         rows.push({ t: list[i], p: A.close, d: A.date, act: A.act, tr: A.trendTxt, why: A.why, stop: A.stop, tgt: A.target, al: A.alloc, sc: A.score, rk: RANK[A.act], st: stars[list[i]] || 0 });
       } catch (e) {}
@@ -2094,9 +2095,10 @@ function analyze(bars) {
   else if (lastSig === -1 && L - sigBar <= 20) { act = 'รอ'; why = 'สัญญาณล่าสุดยังเป็น S (' + (L - sigBar) + ' แท่งก่อน) รอสัญญาณ B ใหม่' + (shortUp ? '' : ' หรือราคากลับขึ้นเหนือ EMA50 (' + e50 + ') ก่อน') + ' ถ้าหลุด EMA200 (' + e200 + ') = ไม่ซื้อ'; }
   else if (trendKey > 0 && primUp && fPos >= 0.382 && fPos <= 0.618) { act = 'ทยอยซื้อ'; why = 'ขาขึ้นย่อมาโซน Fibo ' + fmt(f618) + '–' + fmt(f382) + ' ทยอยเข้าเมื่อแท่งเขียว + RSI กลับเหนือ 50 ถ้าหลุด 61.8% ยกเลิก'; }
   else if (trendKey > 0) { act = 'รอ'; why = rrLow ? 'ขาขึ้นแต่ราคาใกล้แนวต้าน ' + fmt(nearRes) + ' R:R ไม่คุ้ม รอย่อแถว ' + fmt(f618) + '–' + fmt(f382) + ' หรือแนวรับ ' + fmt(nearSup) : 'ขาขึ้น แต่ยังไม่มีจุดเข้าที่ได้เปรียบ รอย่อเข้าโซน ' + fmt(f618) + '–' + fmt(f382) + ' หรือรอสัญญาณ B'; }
+  else if (upTrend) { act = 'รอ'; why = 'ราคายังเหนือ EMA50 (' + e50 + ') แต่ยอด-ก้นเริ่มต่ำลง รอทำยอดใหม่' + (nearRes == null ? '' : ' เหนือ ' + fmt(nearRes)) + ' หรือรอสัญญาณ B ถ้าหลุด EMA50 = พักตัว'; }
   else { act = 'รอ'; why = longUp ? 'ระยะยาวยังขึ้น แต่ระยะสั้นพักตัวใต้ EMA50 (' + e50 + ') รอราคากลับขึ้นเหนือ EMA50 หรือสัญญาณ B ถ้าหลุด EMA200 (' + e200 + ') = ไม่ซื้อ' : 'ระยะสั้นเด้ง แต่ระยะยาวยังลง รอให้ EMA50 ตัดขึ้น EMA200 ก่อน'; }
   if (lastSig === 1 && act !== 'ขาย') why += close >= sigTarget ? ' • คนที่ถืออยู่: ผ่านเป้า ' + fmt(sigTarget) + ' แล้ว เลื่อน Stop ขึ้นตามราคา (ราคา − 1.5×ATR ≈ ' + fmt(close - P.atrMult * atrV) + ')' : ' • คนที่ถืออยู่: ถือต่อ Stop ' + fmt(sigStop) + ' เป้า ' + fmt(sigTarget);
-  if (!/ซื้อ$/.test(act) || act === 'ไม่ซื้อ') allocPct = 0; else if (act === 'ทยอยซื้อ') allocPct = Math.min(allocPct, 10);
+  if (!/ซื้อ$/.test(act) || act === 'ไม่ซื้อ') allocPct = 0; else if (act === 'ทยอยซื้อ') allocPct = Math.max(5, Math.min(allocPct, 10)); else allocPct = Math.max(10, allocPct);   // ซื้อ ≥10%, ทยอยซื้อ 5–10%
   var sigTxt = lastSig === 1 ? 'B ที่ ' + fmt(sigPrice) + ' (' + (L - sigBar) + ' แท่งก่อน)' : lastSig === -1 ? 'S ที่ ' + fmt(sigPrice) + ' (' + (L - sigBar) + ' แท่งก่อน)' : 'ยังไม่มี';
   var brief = 'ราคาปิด ' + fmt(close) + ' (' + bars[L].d + ')\nแนวโน้ม: ' + trendTxt + '\nEMA50 ' + e50 + ' • EMA200 ' + e200 + ' (ราคา' + (shortUp ? 'เหนือ' : 'ใต้') + ' EMA50 และ' + (aboveS ? 'เหนือ' : 'ใต้') + ' EMA200) • ' + tlTxt + '\nRSI ' + fmt(rsiV, 0) + ' • ADX ' + fmt(adxV, 0) + '\nแนวต้านใกล้สุด ' + (nearRes == null ? '-' : fmt(nearRes)) + ' • แนวรับใกล้สุด ' + (nearSup == null ? '-' : fmt(nearSup)) + '\nสัญญาณล่าสุด: ' + sigTxt + '\nStop ' + fmt(lastSig === 1 ? sigStop : planStop) + (lastSig === 1 ? ' • เป้า ' + fmt(sigTarget) : '') + ' • R:R ถึงแนวต้าน ' + (isNaN(rrRes) ? '-' : '1:' + fmt(rrRes, 1)) + '\nสัดส่วนเงิน ' + allocPct + '% ของพอร์ต\nหมูหยองสรุป: ' + act + '\nเหตุผล: ' + why;
 
