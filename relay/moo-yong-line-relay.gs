@@ -1354,16 +1354,17 @@ function topPicks_() {
 }
 function calcPosition_(sym) {
   var ys = resolveSym_(sym); if (!ys) return 'หมูหยองหาหุ้น ' + sym + ' ไม่เจอครับ 🙏 ลองพิมพ์ชื่อย่อให้ถูก เช่น PTT, KBANK, NVDA';
-  var k = quick_(ys); if (!k) return 'ดึงกราฟ ' + ys + ' ไม่ได้ครับ 🙏 ลองใหม่อีกสักครู่';
-  var stop = k.last - 1.5 * k.atr, tgt = k.last + 3 * k.atr, riskPct = (k.last - stop) / k.last * 100;
-  var alloc = Math.min(30, 1 / (riskPct / 100));                                   // เสี่ยง 1% ของพอร์ต → ลงได้กี่ %
-  var trend = k.last > k.e50 ? 'ราคาอยู่เหนือเส้นเฉลี่ย 50 วัน 👍' : 'ราคาอยู่ใต้เส้นเฉลี่ย 50 วัน ⚠️ ยังไม่ใช่จังหวะซื้อตามกฎหมูหยอง';
-  return '🧮 คำนวณไม้ ' + k.ysym + ' (ราคาปิด ' + k.d + ')\n' +
-    '• ราคา ' + fmt_(k.last) + ' ' + k.cur + '\n' +
-    '• จุดตัดขาดทุน ' + fmt_(stop) + ' (1.5×ATR, ห่าง ' + riskPct.toFixed(1) + '%)\n' +
-    '• เป้าหมาย ' + fmt_(tgt) + ' (R:R 1:2)\n' +
-    '• ลงได้ไม่เกิน ' + alloc.toFixed(0) + '% ของพอร์ต (ถ้าโดนตัดขาดทุน เสียแค่ 1% ของพอร์ต)\n' +
-    '• ' + trend + '\n\nตัวอย่าง: พอร์ต 100,000 บาท → ลงไม่เกิน ' + Math.round(alloc * 1000).toLocaleString('en-US') + ' บาท\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)';
+  var A = mooAnalyzeSym_(ys); if (!A) return 'ดึงกราฟ ' + ys + ' ไม่ได้ครับ 🙏 ลองใหม่อีกสักครู่';
+  var riskPct = (A.close - A.stop) / A.close * 100, byRisk = riskPct > 0 ? Math.min(30, 100 / riskPct) : 0;
+  var ok = A.act === 'ซื้อ' || A.act === 'ทยอยซื้อ', alloc = ok ? Math.min(A.alloc, byRisk) : 0;
+  return '🧮 คำนวณไม้ ' + ys + ' (ราคาปิด ' + A.date + ')\n' +
+    '🐷 สรุปตามกราฟหมูหยอง: ' + A.act + '\n📈 แนวโน้ม: ' + A.trendTxt + '\n' +
+    '• ราคา ' + fmt_(A.close) + '\n' +
+    '• จุดตัดขาดทุน ' + fmt_(A.stop) + ' (ห่าง ' + riskPct.toFixed(1) + '%)\n' +
+    '• เป้าหมาย ' + fmt_(A.target) + ' (R:R 1:2)\n' +
+    (ok ? '• ลงได้ไม่เกิน ' + Math.round(alloc) + '% ของพอร์ต (ถ้าโดนตัดขาดทุน เสียไม่เกิน 1% ของพอร์ต)\n\nตัวอย่าง: พอร์ต 100,000 บาท → ลงไม่เกิน ' + Math.round(alloc * 1000).toLocaleString('en-US') + ' บาท'
+        : '• ตอนนี้ยังไม่ควรเปิดไม้ใหม่ (0% ของพอร์ต) เพราะคำสรุปคือ "' + A.act + '"\n💡 ' + A.why) +
+    '\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)';
 }
 function testMenuButtons() { console.log(marketOverview_()); console.log(topPicks_()); console.log(calcPosition_('PTT')); }
 
@@ -1747,52 +1748,40 @@ function screenWanted_(q) {
 function screenStocks_(q) {
   var us = /อเมริกา|สหรัฐ|\bUS\b|USA|นอก|ต่างประเทศ|nasdaq|s&p/i.test(q);
   var nm = q.match(/(\d{1,2})\s*(หุ้น|ตัว|อันดับ)/) || q.match(/top\s*(\d{1,2})/i), N = Math.max(3, Math.min(10, nm ? Number(nm[1]) : 5));
-  var c = CacheService.getScriptCache(), ck = 'SCR2_' + (us ? 'US' : 'TH'), rows = null, hit = c.get(ck);
+  var c = CacheService.getScriptCache(), ck = 'SCR3_' + (us ? 'US' : 'TH'), rows = null, hit = c.get(ck);
   if (hit) rows = JSON.parse(hit);
   if (!rows) {
-    var stars = {}, morn = '';
-    try { morn = morningText_(); (morn.match(/⭐+[^\n]*/g) || []).forEach(function (l) { var k = (l.match(/⭐/g) || []).length; (l.match(/\b[A-Z]{2,8}\b/g) || []).forEach(function (t) { stars[t] = Math.max(stars[t] || 0, k); }); }); } catch (e) {}
+    var stars = {};
+    try { (morningText_().match(/⭐+[^\n]*/g) || []).forEach(function (l) { var k = (l.match(/⭐/g) || []).length; (l.match(/\b[A-Z]{2,8}\b/g) || []).forEach(function (t) { stars[t] = Math.max(stars[t] || 0, k); }); }); } catch (e) {}
     var list = (us ? SCREEN_US : SCREEN_TH).slice();
     if (!us) Object.keys(stars).forEach(function (t) { if (list.indexOf(t) < 0 && !/^(SET|KS|EMA|RSI|ATR|US|BTC|ETF|ESG|VIX|THB|USD)$/.test(t)) list.push(t); });
-    var reqs = list.map(function (t) { return { url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(us ? t : t + '.BK') + '?range=1y&interval=1d', muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } }; });
-    var resps = UrlFetchApp.fetchAll(reqs); rows = [];
+    var reqs = list.map(function (t) { return { url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(us ? t : t + '.BK') + '?range=3y&interval=1d', muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } }; });
+    var resps = UrlFetchApp.fetchAll(reqs), RANK = { 'ซื้อ': 0, 'ทยอยซื้อ': 1, 'รอ': 2, 'ไม่ซื้อ': 3, 'ขาย': 4 }; rows = [];
     resps.forEach(function (r, i) {
       try {
         if (r.getResponseCode() !== 200) return;
-        var res = JSON.parse(r.getContentText()).chart.result[0], qd = res.indicators.quote[0], ts = res.timestamp, b = [];
-        for (var k = 0; k < ts.length; k++) if (qd.close[k] != null && qd.high[k] != null && qd.low[k] != null) b.push({ h: qd.high[k], l: qd.low[k], c: qd.close[k], v: qd.volume[k] || 0, t: ts[k] });
+        var res = JSON.parse(r.getContentText()).chart.result[0], qd = res.indicators.quote[0], ts = res.timestamp, tz = res.meta.exchangeTimezoneName || 'UTC', b = [];
+        for (var k = 0; k < ts.length; k++) if (qd.close[k] != null && qd.open[k] != null && qd.high[k] != null && qd.low[k] != null) { var d = Utilities.formatDate(new Date(ts[k] * 1000), tz, 'yyyy-MM-dd'); if (b.length && b[b.length - 1].d === d) b.pop(); b.push({ t: d, d: d, o: qd.open[k], h: qd.high[k], l: qd.low[k], c: qd.close[k], v: qd.volume[k] || 0 }); }
         if (b.length < 120) return;
-        var n = b.length, cl = b.map(function (x) { return x.c; }), last = cl[n - 1];
-        var e50 = ema_(cl, 50)[n - 1], e200 = n >= 200 ? ema_(cl, 200)[n - 1] : ema_(cl, Math.min(150, n - 1))[n - 1];
-        var g = 0, lo = 0; for (var j = n - 14; j < n; j++) { var d = cl[j] - cl[j - 1]; if (d > 0) g += d; else lo -= d; }
-        var rsi = lo === 0 ? 100 : 100 - 100 / (1 + g / lo), atr = 0;
-        for (var a = n - 14; a < n; a++) atr += Math.max(b[a].h - b[a].l, Math.abs(b[a].h - cl[a - 1]), Math.abs(b[a].l - cl[a - 1])); atr /= 14;
-        var hi20 = 0, v20 = 0; for (var h = n - 20; h < n; h++) { hi20 = Math.max(hi20, b[h].h); v20 += b[h].v / 20; }
-        var v5 = 0; for (var f = n - 5; f < n; f++) v5 += b[f].v / 5;
-        var sc = 0, why = [];
-        if (last > e50) { sc++; why.push('เหนือ EMA50'); }
-        if (e50 > e200) { sc++; why.push('EMA50>200 ขาขึ้น'); }
-        if (last > e200) sc++;
-        if (rsi >= 50 && rsi <= 70) { sc++; why.push('RSI ' + rsi.toFixed(0) + ' แรงพอดี'); } else if (rsi > 70) why.push('RSI ' + rsi.toFixed(0) + ' ร้อนแรง ระวังย่อ');
-        if (last >= hi20 * 0.97) { sc++; why.push('ใกล้จุดสูง 20 วัน'); }
-        if (v5 > v20) { sc++; why.push('วอลุ่มเข้า'); }
-        if (stars[list[i]]) { sc++; why.push('ติด ' + stars[list[i]] + '⭐ ในรายงานเช้า'); }
-        var stop = last - 1.5 * atr, risk = (last - stop) / last;
-        var byScore = sc >= 7 ? 30 : sc === 6 ? 20 : sc === 5 ? 10 : sc === 4 ? 5 : 0;
-        rows.push({ t: list[i], p: last, d: Utilities.formatDate(new Date(b[n - 1].t * 1000), 'Asia/Bangkok', 'd MMM'), sc: sc, why: why.slice(0, 3).join(', '), stop: stop, tgt: last + 3 * atr, al: Math.round(Math.min(byScore, 0.01 / risk * 100)), rsi: rsi });
+        var A = MOO.analyze(b);
+        rows.push({ t: list[i], p: A.close, d: A.date, act: A.act, tr: A.trendTxt, why: A.why, stop: A.stop, tgt: A.target, al: A.alloc, sc: A.score, rk: RANK[A.act], st: stars[list[i]] || 0 });
       } catch (e) {}
     });
-    rows.sort(function (x, y) { return y.sc - x.sc || Math.abs(60 - x.rsi) - Math.abs(60 - y.rsi); });
+    rows.sort(function (x, y) { return x.rk - y.rk || y.sc - x.sc || y.st - x.st; });
     try { c.put(ck, JSON.stringify(rows), 1800); } catch (e) {}
   }
   if (!rows.length) return 'ตอนนี้ดึงข้อมูลกราฟไม่ได้ครับ 🙏 ลองใหม่อีกสักครู่นะครับ';
-  var top = rows.filter(function (r) { return r.sc >= 4; }).slice(0, N), out = [];
-  out.push('🔎 หมูหยองคัด' + (us ? 'หุ้นสหรัฐ' : 'หุ้นไทย') + ' ' + top.length + ' ตัว จาก ' + rows.length + ' ตัวที่สแกน (ราคาปิดล่าสุด)');
+  var buy = rows.filter(function (r) { return r.rk <= 1; }), wait = rows.filter(function (r) { return r.rk === 2; });
+  var top = buy.slice(0, N).concat(wait.slice(0, Math.max(0, N - buy.length))), out = [];
+  var cnt = {}; rows.forEach(function (r) { cnt[r.act] = (cnt[r.act] || 0) + 1; });
+  out.push('🔎 หมูหยองคัด' + (us ? 'หุ้นสหรัฐ' : 'หุ้นไทย') + ' จาก ' + rows.length + ' ตัว (กราฟรายวัน กฎเดียวกับหน้ากราฟ)\nผล: ซื้อ ' + (cnt['ซื้อ'] || 0) + ' • ทยอยซื้อ ' + (cnt['ทยอยซื้อ'] || 0) + ' • รอ ' + (cnt['รอ'] || 0) + ' • ไม่ซื้อ ' + (cnt['ไม่ซื้อ'] || 0) + ' • ขาย ' + (cnt['ขาย'] || 0));
   top.forEach(function (r, i) {
-    out.push((i + 1) + '. ' + r.t + ' ' + fmt_(r.p) + ' (' + r.d + ') คะแนน ' + r.sc + '/7\n   ' + r.why + '\n   Stop ' + fmt_(r.stop) + ' | เป้า ' + fmt_(r.tgt) + ' | ลงได้ ' + (r.al > 0 ? '≤' + r.al + '% พอร์ต' : 'ยังไม่เข้า'));
+    var ico = r.act === 'ซื้อ' ? '✅' : r.act === 'ทยอยซื้อ' ? '🟢' : '⏳';
+    out.push((i + 1) + '. ' + r.t + ' ' + fmt_(r.p) + ' (' + r.d + ') ' + ico + ' ' + r.act + '\n   ' + r.tr +
+      (r.rk <= 1 ? '\n   Stop ' + fmt_(r.stop) + ' | เป้า ' + fmt_(r.tgt) + ' | ลงได้ ≤' + r.al + '% พอร์ต' : '\n   ' + String(r.why).split(' • ')[0].slice(0, 110)));
   });
-  if (top.length < N) out.push('ตัวที่ผ่านเกณฑ์ (4/7 ขึ้นไป) มีแค่ ' + top.length + ' ตัว หมูหยองไม่เติมตัวที่ไม่ผ่านเกณฑ์ให้ครบครับ');
-  out.push('เกณฑ์: เทรนด์ EMA50/200, RSI 50–70, ใกล้จุดสูง 20 วัน, วอลุ่ม, ดาวรายงานเช้า | Stop 1.5×ATR, เป้า R:R 1:2, เสี่ยง ≤1%/ไม้, ≤30%/ตัว\nยังไม่ได้รวมข่าว/งบ: พิมพ์ "ชื่อหุ้น ละเอียด" เพื่อเจาะลึกทีละตัว หรือ "คำนวณ ชื่อหุ้น"\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)');
+  if (!buy.length) out.push('วันนี้ยังไม่มีตัวที่ได้คำสรุป "ซื้อ/ทยอยซื้อ" ตามกฎหมูหยอง เลยแสดงตัวที่ "รอ" ให้จับตาแทนครับ');
+  out.push('เกณฑ์เดียวกับหน้ากราฟ chart.html และคำตอบแชท (EMA50/200, โครงสร้างยอด-ก้น, สัญญาณ B/S, Fibo, R:R) | Stop 1.5×ATR, R:R ≥1:2, เสี่ยง ≤1%/ไม้, ≤30%/ตัว\nพิมพ์ "ชื่อหุ้น ละเอียด" เพื่อดูข่าว/งบ หรือ "คำนวณ ชื่อหุ้น"\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)');
   return out.join('\n');
 }
 function morningText_() {
@@ -1930,17 +1919,23 @@ function fastScan_() {
       if (!out.at || lb.t > out.atT) { out.at = at; out.atT = lb.t; }
     } catch (e) {}
   });
+  var keep = [];   // 🧭 ต้องไม่ขัดกับคำสรุปรายวัน: B ระยะสั้นตัดทิ้งถ้ารายวันเป็น ไม่ซื้อ/ขาย
+  out.buy.forEach(function (r) { var D = null; try { D = mooAnalyzeSym_(r.t + '.BK'); } catch (e) {} if (!D || D.act === 'ไม่ซื้อ' || D.act === 'ขาย') { out.cut = (out.cut || 0) + 1; return; } r.day = D.act; r.dtr = D.trendTxt; keep.push(r); });
+  out.buy = keep;
+  out.sell.forEach(function (r) { try { var D = mooAnalyzeSym_(r.t + '.BK'); if (D) { r.day = D.act; r.dtr = D.trendTxt; } } catch (e) {} });
   return out;
 }
 function fastText_(s, onlyNew) {
   var tf = fastTf_(), L = [];
   L.push('⚡ หมูหยองสัญญาณด่วน (กราฟ ' + (tf === '60' ? '1 ชม.' : tf + ' นาที') + ')' + (s.at ? ' แท่งปิด ' + s.at : ''));
-  L.push('🟢 สัญญาณซื้อ: ' + (s.buy.length ? s.buy.map(function (r) { return r.t + ' ' + fmt_(r.p); }).join(', ') : '-'));
-  L.push('🔴 สัญญาณขาย: ' + (s.sell.length ? s.sell.map(function (r) { return r.t + ' ' + fmt_(r.p); }).join(', ') : '-'));
+  L.push('🟢 สัญญาณซื้อ (ระยะสั้น): ' + (s.buy.length ? s.buy.map(function (r) { return r.t + ' ' + fmt_(r.p); }).join(', ') : '-'));
+  L.push('🔴 สัญญาณขาย (ระยะสั้น): ' + (s.sell.length ? s.sell.map(function (r) { return r.t + ' ' + fmt_(r.p); }).join(', ') : '-'));
   if (s.buy.length || s.sell.length) L.push('');
-  s.buy.slice(0, 8).forEach(function (r) { L.push('🟢 ' + r.t + ': ' + r.why + '\n   Stop ' + fmt_(r.stop) + ' | เป้า ' + fmt_(r.tgt) + ' (R:R 1:2)'); });
-  s.sell.slice(0, 8).forEach(function (r) { L.push('🔴 ' + r.t + ': ' + r.why); });
-  L.push('\nสแกน ' + s.n + ' ตัว ' + (onlyNew ? 'แจ้งเฉพาะสัญญาณใหม่' : 'สัญญาณจากแท่งล่าสุดที่ปิดแล้ว') + ' | สัญญาณกราฟสั้นหลอกบ่อย ใช้คู่กับแนวโน้มรายวัน, เสี่ยง ≤1%/ไม้\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)');
+  var dayTxt = function (r) { return r.day ? '\n   📅 กราฟรายวัน: ' + r.day + ' • ' + r.dtr : ''; };
+  s.buy.slice(0, 8).forEach(function (r) { L.push('🟢 ' + r.t + ': ' + r.why + '\n   Stop ' + fmt_(r.stop) + ' | เป้า ' + fmt_(r.tgt) + ' (ระยะสั้น)' + dayTxt(r)); });
+  s.sell.slice(0, 8).forEach(function (r) { L.push('🔴 ' + r.t + ': ' + r.why + dayTxt(r)); });
+  if (s.cut) L.push('(ตัด B ระยะสั้น ' + s.cut + ' ตัวที่ขัดกับคำสรุปรายวัน "ไม่ซื้อ/ขาย" ออกแล้ว)');
+  L.push('\nสแกน ' + s.n + ' ตัว ' + (onlyNew ? 'แจ้งเฉพาะสัญญาณใหม่' : 'สัญญาณจากแท่งล่าสุดที่ปิดแล้ว') + ' | สัญญาณ 1 ชม. เป็นจังหวะระยะสั้น คำสรุปหลักยึดกราฟรายวัน, เสี่ยง ≤1%/ไม้\n(ความเห็นประกอบการตัดสินใจ ผู้ลงทุนตัดสินใจเอง)');
   return L.join('\n');
 }
 /** ทริกเกอร์ทุก 15 นาที: เฉพาะ จ.–ศ. 10:15–17:00 น. (เวลาไทย) */
@@ -1957,6 +1952,7 @@ function fastSignalTick() {
     var fresh = function (r, side) { var k = 'FSEEN_' + side + '_' + r.t + '_' + r.bar; if (c.get(k)) return false; c.put(k, '1', 21600); return true; };
     var nb = s.buy.filter(function (r) { return fresh(r, 'B'); }), ns = s.sell.filter(function (r) { return fresh(r, 'S'); });
     if (!nb.length && !ns.length) return;
+    s.cut = 0;
     var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') };
     var q = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota', { headers: H, muteHttpExceptions: true }).getContentText());
     var used = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota/consumption', { headers: H, muteHttpExceptions: true }).getContentText()).totalUsage || 0;
@@ -2107,7 +2103,7 @@ function analyze(bars) {
   return { emaF: emaF, emaS: emaS, markers: markers, res: res, sup: sup, primUp: primUp, fibAt: fibAt, lastSig: lastSig, sigStop: sigStop, sigTarget: sigTarget,
     tl: { ph1: ph1, ph2: ph2, phB1: phB1, phB2: phB2, pl1: pl1, pl2: pl2, plB1: plB1, plB2: plB2 }, tlAt: tlAt, L: L,
     rows: [['ราคาล่าสุด', fmt(close) + ' (' + bars[L].d + ')'], ['แนวโน้ม', trendTxt], ['เส้นแนวโน้ม', tlTxt], ['RSI / ADX', fmt(rsiV, 1) + ' / ' + fmt(adxV, 1)], ['แนวต้านใกล้สุด', nearRes == null ? 'ไม่มี (จุดสูงสุด)' : fmt(nearRes) + ' (+' + fmt((nearRes / close - 1) * 100, 1) + '%)'], ['แนวรับใกล้สุด', nearSup == null ? '-' : fmt(nearSup) + ' (' + fmt((nearSup / close - 1) * 100, 1) + '%)'], ['Fibo (' + (primUp ? 'ขาขึ้น' : 'ขาลง') + ')', fibZone], ['สัญญาณล่าสุด', sigTxt], ['Stop / เป้า', lastSig === 1 ? fmt(sigStop) + ' / ' + fmt(sigTarget) : 'ถ้าซื้อตอนนี้ Stop ' + fmt(planStop)], ['R:R ถึงแนวต้าน', isNaN(rrRes) ? '-' : '1 : ' + fmt(rrRes, 1) + (rrLow ? ' (ต่ำกว่าเกณฑ์ 1:2)' : ' (ผ่าน)')], ['สัดส่วนเงิน', allocPct + '% ของพอร์ต (คะแนน ' + score + '/7) • เสี่ยงไม่เกิน ' + P.riskPct + '%']],
-    act: act, why: why, trendTxt: trendTxt, brief: brief, close: close, actCls: act === 'ซื้อ' || act === 'ทยอยซื้อ' ? 'up' : act === 'รอ' ? 'yl' : 'dn',
+    act: act, why: why, trendTxt: trendTxt, brief: brief, close: close, stop: lastSig === 1 ? sigStop : planStop, target: lastSig === 1 ? sigTarget : close + P.minRR * (close - planStop), alloc: allocPct, score: score, date: bars[L].d, sigAgo: sigBar < 0 ? -1 : L - sigBar, actCls: act === 'ซื้อ' || act === 'ทยอยซื้อ' ? 'up' : act === 'รอ' ? 'yl' : 'dn',
     full: '📈 แนวโน้ม: ' + trendTxt + ' • EMA50 ' + fmt(emaF[L]) + ' • EMA200 ' + fmt(emaS[L]) + '\n📐 เส้นแนวโน้ม: ' + tlTxt + '\n🌀 Fibo: ' + fibZone + ' • 38.2% ' + fmt(f382) + ' • 61.8% ' + fmt(f618) + ' • 78.6% ' + fmt(f786) + '\n⚡ ' + momTxt + '\n📊 ' + volTxt + '\n✅ หมูหยองแนะนำ: ' + act + '\n💡 เหตุผล: ' + why };
 }
 
@@ -2129,6 +2125,7 @@ function mooTail_(t, A) {
   t = t.replace(/\n[^\n]*(สรุป|หมูหยองมองว่า|คำแนะนำ)[^\n]*(ซื้อ|รอ|ขาย|ไม่เข้า|ถือ)[^\n]*(?=\n|$)/g, '').trim();
   return t + '\n\n🐷 สรุปตามกราฟหมูหยอง: ' + A.act + '\n📈 แนวโน้ม: ' + A.trendTxt + '\n💡 ' + A.why;
 }
+function testMooAll() { console.log(screenStocks_('คัดหุ้น 5 ตัว')); console.log(calcPosition_('TTB')); var f = fastScan_(); console.log(fastText_(f, false)); }
 function testMooTTB() {
   ['TTB.BK', 'PTT.BK', 'NVDA'].forEach(function (s) { var A = mooAnalyzeSym_(s); console.log(s + '\n' + (A ? A.facts : 'no data')); });
 }
