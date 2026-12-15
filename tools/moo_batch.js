@@ -18,9 +18,11 @@ for (const [sym, bars] of Object.entries(input)) {
     const alloc = row['สัดส่วนเงิน'] || '';
     const sm = alloc.match(/คะแนน (\d)\/7/);
     out[sym] = {
-      act: A.act, trend: A.trendTxt, why: A.why, alloc_pct: num(alloc), score7: sm ? Number(sm[1]) : null,
-      stop: A.lastSig === 1 && !isNaN(A.sigStop) ? A.sigStop : num((row['Stop / เป้า'] || '').replace('ถ้าซื้อตอนนี้ Stop', '')),
-      target: A.lastSig === 1 && !isNaN(A.sigTarget) ? A.sigTarget : null,
+      act: A.act, trend: A.trendTxt, why: A.why,
+      alloc_pct: A.alloc != null ? A.alloc : num(alloc), score7: A.score != null ? A.score : (sm ? Number(sm[1]) : null),
+      stop: A.stop != null && !isNaN(A.stop) ? A.stop : (A.lastSig === 1 && !isNaN(A.sigStop) ? A.sigStop : num((row['Stop / เป้า'] || '').replace('ถ้าซื้อตอนนี้ Stop', ''))),
+      target: A.target != null && !isNaN(A.target) ? A.target : (A.lastSig === 1 && !isNaN(A.sigTarget) ? A.sigTarget : null),
+      date: A.date || null,
       last_sig: A.lastSig === 1 ? 'B' : A.lastSig === -1 ? 'S' : null,
       sig_bars_ago: (String(row['สัญญาณล่าสุด']).match(/\((\d+) แท่งก่อน\)/) || [])[1] != null ? Number(String(row['สัญญาณล่าสุด']).match(/\((\d+) แท่งก่อน\)/)[1]) : null,
       signal_txt: row['สัญญาณล่าสุด'], rr: row['R:R ถึงแนวต้าน'], support: row['แนวรับใกล้สุด'], resistance: row['แนวต้านใกล้สุด'],
