@@ -16,6 +16,10 @@ Signals alternate B -> S -> B (same as the Pine `lastSig` logic).
 """
 import json
 import math
+import os
+import re
+import subprocess
+import tempfile
 import sys
 import time
 import urllib.parse
@@ -42,7 +46,7 @@ ADX_MIN, ATR_MULT = 20.0, 1.5
 
 def fetch(sym):
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
-           + urllib.parse.quote(sym) + "?range=2y&interval=1d&includePrePost=false")
+           + urllib.parse.quote(sym) + "?range=3y&interval=1d&includePrePost=false")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     for attempt in range(3):
         try:
@@ -167,11 +171,26 @@ def r(x, nd=2):
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(x, nd)
 
 
+def run_moo(bars_by_sym):
+    """Run docs/moo-core.js (same code as chart.html + LINE bot) through node."""
+    tmp = tempfile.mkdtemp()
+    fin, fout = os.path.join(tmp, "in.json"), os.path.join(tmp, "out.json")
+    with open(fin, "w", encoding="utf-8") as f:
+        json.dump(bars_by_sym, f)
+    try:
+        subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "moo_batch.js"), fin, fout], check=True, timeout=300)
+        with open(fout, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:  # noqa: BLE001
+        print("moo-core failed:", e)
+        return {}
+
+
 def main():
     now = datetime.now(timezone.utc)
     universe = [(s + ".BK", s, "หุ้นไทย") for s in TH] + [(s, s, "หุ้นสหรัฐ/ETF") for s in US] + \
                [(s, name, "อื่นๆ") for s, name in OTHER.items()]
-    out, fails = [], []
+    out, fails, moo_in, dates_by = [], [], {}, {}
     for ysym, name, group in universe:
         try:
             rows, meta = fetch(ysym)
@@ -188,6 +207,11 @@ def main():
         i = len(rows) - 1
         tz = timezone(timedelta(seconds=meta.get("gmtoffset", 0)))
         dates = [datetime.fromtimestamp(t[0], tz).strftime("%Y-%m-%d") for t in rows]
+        byd = {}  # one bar per date, later bar wins (same as relay ohlc_)
+        for dt, t in zip(dates, rows):
+            byd[dt] = {"t": dt, "d": dt, "o": t[1], "h": t[2], "l": t[3], "c": t[4], "v": t[5]}
+        moo_in[ysym] = list(byd.values())
+        dates_by[ysym] = list(byd.keys())
         last_ev = events[-1] if events else None
         c, ef, es, adx = d["c"][i], d["ef"][i], d["es"][i], d["adx"][i]
         hh = max(d["h"][-20:]) > max(d["h"][-40:-20]) and min(d["l"][-20:]) > min(d["l"][-40:-20])
@@ -209,6 +233,19 @@ def main():
             "fresh": bool(last_ev and i - last_ev[0] == 0),
         })
         time.sleep(0.25)
+    # 🐷 คำแนะนำหลัก = สมองหมูหยองตัวเดียว (docs/moo-core.js) เหมือนหน้า chart.html และบอท LINE
+    moo = run_moo(moo_in)
+    for x in out:
+        x["moo"] = moo.get(x["yahoo"]) or {"error": "moo-core ไม่ได้รัน"}
+        m = x["moo"]  # B/S ของสมองหมูหยองเป็นตัวจริง (ตรงกับหน้า chart.html) ของ scan เดิมเก็บไว้เป็น legacy_signal
+        x["legacy_signal"] = x["last_signal"]
+        if m.get("last_sig") and m.get("sig_bars_ago") is not None:
+            ago = m["sig_bars_ago"]
+            x["last_signal"] = {"type": m["last_sig"], "why": m.get("signal_txt"), "date": dates_by[x["yahoo"]][-1 - ago] if ago < len(dates_by[x["yahoo"]]) else None,
+                                "bars_ago": ago, "price": float(re.search(r"ที่ ([\d.,]+)", m.get("signal_txt") or "").group(1).replace(",", "")) if re.search(r"ที่ ([\d.,]+)", m.get("signal_txt") or "") else None}
+            x["fresh"] = ago == 0
+        elif "error" not in m:
+            x["last_signal"], x["fresh"] = None, False
     fresh_b = [x for x in out if x["fresh"] and x["last_signal"]["type"] == "B"]
     fresh_s = [x for x in out if x["fresh"] and x["last_signal"]["type"] == "S"]
     recent = [x for x in out if x["last_signal"] and 1 <= x["last_signal"]["bars_ago"] <= 4]
@@ -219,8 +256,10 @@ def main():
                "สัญญาณขาย: " + (", ".join(line(x) for x in fresh_s) or "ไม่มี")]
     doc = {"generated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
            "generated_bkk": now.astimezone(BKK).strftime("%Y-%m-%d %H:%M"),
-           "rules": "same as moo-yong-auto-chart.pine v1.6 B/S (daily bars, closed bars only)",
+           "rules": "B/S + คำแนะนำ จาก docs/moo-core.js (ตัวเดียวกับ chart.html และบอท LINE) กราฟรายวัน 3 ปี; criteria = เกณฑ์ดาว",
            "summary": summary,
+           "verdict_rule": "ใช้ items[].moo.act / trend / why / alloc_pct / stop เท่านั้น (คำแนะนำ 5 คำ: ซื้อ ทยอยซื้อ รอ ไม่ซื้อ ขาย) — มาจาก docs/moo-core.js ตัวเดียวกับ chart.html และ LINE",
+           "by_act": {a: [x["symbol"] for x in out if (x.get("moo") or {}).get("act") == a] for a in ("ซื้อ", "ทยอยซื้อ", "รอ", "ไม่ซื้อ", "ขาย")},
            "fresh_buy": [x["symbol"] for x in fresh_b], "fresh_sell": [x["symbol"] for x in fresh_s],
            "recent": [{"symbol": x["symbol"], **x["last_signal"]} for x in recent],
            "count": len(out), "failed": fails, "items": out}
