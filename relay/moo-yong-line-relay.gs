@@ -1440,7 +1440,8 @@ function friendText_(s) {
   t = t.replace(/ตอนนี้\s*\d+(?:\.\d+)?\s*%\s*จนกว่า/g, 'รอจนกว่า');
   t = t.replace(/\s*[|•·,]\s*\d+(?:\.\d+)?\s*%(?:\s*\([^)\n]*\))?(?=\s*(?:\n|$))/g, '');   // "... | 10% (ไม้แรก)" ท้ายบรรทัด
   t = t.replace(/(เพิ่ม|ลด|ปรับ)([^\n]{0,30}?)\s*เป็น\s*\d+(?:\.\d+)?\s*%/g, '$1$2');           // "เพิ่ม CPALL เป็น 20%"
-  t = t.replace(/ทยอย\s*DCA/g, 'น่าจับตา');                       // "... เป้า 57 | 5%" ท้ายบรรทัด
+  t = t.replace(/ทยอย\s*DCA/g, 'น่าจับตา');
+  t = t.replace(/สัญญาณซื้อ/g, 'สัญญาณกราฟขึ้น').replace(/สัญญาณขาย/g, 'สัญญาณกราฟลง');   // เพื่อน: ไม่ใช้คำว่าซื้อ/ขายรายตัว                       // "... เป้า 57 | 5%" ท้ายบรรทัด
   t = t.replace(/((?:ทยอย)?ซื้อ)\s*(?:ได้\s*)?(?:ไม่เกิน|≤|<=|~|ราว)?\s*\d+(?:\.\d+)?\s*%/g, '$1');   // "ซื้อ 10%"
   t = t.replace(/\(\s*\d+(?:\.\d+)?\s*%\s*\)/g, '');                                      // "(10%)"
   t = t.replace(/(^|[ \t:])(?:ทยอยซื้อ|ซื้อเลย|ซื้อ)(?=[ \t(]|$)/gm, '$1น่าจับตา');  // เพื่อน: ไม่ใช้คำว่าซื้อ
@@ -1945,7 +1946,7 @@ function fastSignalTick() {
   if (dow > 5 || hm < 1015 || hm > 1700) return;
   var day = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyyMMdd'), sp = PropertiesService.getScriptProperties();
   var sent = sp.getProperty('FAST_SENT_' + day) || '0';
-  if (Number(sent) >= Number(prop_('FAST_MAX_DAY', '4'))) return;
+  if (Number(sent) >= Number(prop_('FAST_MAX_DAY', '2'))) return;
   try {
     var s = fastScan_(), c = CacheService.getScriptCache();
     try { c.put('FAST_LAST', JSON.stringify(s), 21600); } catch (e) {}
@@ -1955,7 +1956,9 @@ function fastSignalTick() {
     var H = { Authorization: 'Bearer ' + prop_('LINE_TOKEN', '') };
     var q = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota', { headers: H, muteHttpExceptions: true }).getContentText());
     var used = JSON.parse(UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota/consumption', { headers: H, muteHttpExceptions: true }).getContentText()).totalUsage || 0;
-    if (q.type === 'limited' && Number(q.value) - used < Number(prop_('FAST_MIN_LEFT', '40'))) { console.log('โควตาเหลือน้อย ข้ามสัญญาณด่วน'); return; }
+    var dLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - Number(Utilities.formatDate(now, 'Asia/Bangkok', 'd')) + 1;
+    var keep = Math.max(Number(prop_('FAST_MIN_LEFT', '40')), dLeft * Number(prop_('OWNER_DAILY_RESERVE', '6')) + 10);   // กันโควตาให้รายงานหลักถึงสิ้นเดือน
+    if (q.type === 'limited' && Number(q.value) - used < keep) { console.log('โควตาเหลือ ' + (Number(q.value) - used) + ' < กันไว้ ' + keep + ' ข้ามสัญญาณด่วน'); return; }
     var msgs = splitLong_(fastText_({ buy: nb, sell: ns, n: s.n, at: s.at }, true)).slice(0, 2).map(function (t) { return { type: 'text', text: t }; });
     var ids = alertFriendsOk_(), r = ids ? broadcastMorning_(msgs, ids, 'fast') : null;
     if (!r || r.code !== 200) r = pushMessages_(msgs);
