@@ -55,7 +55,7 @@ create function set_my_name(n text) returns void language sql security definer s
   $$ update profiles set name = left(n, 60) where id = auth.uid() $$;
 
 create function use_lookup() returns void language sql security definer set search_path = public as
-  $$ insert into lookups (user_id) values (auth.uid()) on conflict (user_id, day) do update set n = lookups.n + 1 $$;
+  $$ insert into lookups (user_id, n) values (auth.uid(), 1) on conflict (user_id, day) do update set n = lookups.n + 1 $$;
 
 create function delete_me() returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -63,6 +63,17 @@ begin
   insert into audit_log (who, what) select auth.uid(), 'ลบบัญชีตัวเอง: ' || email from profiles where id = auth.uid();
   delete from auth.users where id = auth.uid();
 end $$;
+
+-- only the owner may change roles (admins can still extend, ban and unban members)
+create function guard_role() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and new.role is distinct from old.role and not is_owner() then
+    raise exception 'only the owner can change roles';
+  end if;
+  new.id := old.id; new.email := old.email;
+  return new;
+end $$;
+create trigger profiles_guard before update on profiles for each row execute function guard_role();
 
 -- Row Level Security
 alter table profiles enable row level security;
