@@ -111,7 +111,7 @@ var Store = (function () {
 
   load();
   return {
-    PLANS: PLANS, FREE_LOOKUPS: FREE_LOOKUPS, DAY: DAY,
+    mode: 'demo', PLANS: PLANS, FREE_LOOKUPS: FREE_LOOKUPS, DAY: DAY,
     db: function () { return db; }, me: me, access: access, isAdmin: isAdmin, full: full,
     lookupsLeft: lookupsLeft, useLookup: useLookup,
     requestCode: requestCode, verifyCode: verifyCode, demoLogin: demoLogin, logout: logout, deleteMe: deleteMe,

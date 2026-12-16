@@ -1,8 +1,9 @@
--- หมูหยอง app: real backend (Supabase / Postgres). Mirrors store.js so app.js does not change.
--- Run once in Supabase SQL editor when moving out of demo mode.
+-- หมูหยองแอป: ระบบสมาชิกจริง (Supabase / Postgres). ตรงกับ store-supabase.js
+-- วิธีใช้: Supabase → SQL Editor → วางทั้งไฟล์ → Run (รันครั้งเดียว)
+-- ยังไม่มีการเก็บเงิน: ตาราง payments รอไว้ให้ Omise webhook ในอนาคต
 
 create table profiles (
-  id uuid primary key references auth.users on delete cascade,  -- account deletion cascades (App Store 5.1.1(v))
+  id uuid primary key references auth.users on delete cascade,  -- ลบบัญชีแล้วข้อมูลหายตาม (App Store 5.1.1(v))
   name text not null,
   email text not null unique,
   role text not null default 'member' check (role in ('owner','admin','member')),
@@ -10,21 +11,18 @@ create table profiles (
   trial_end timestamptz,
   expires timestamptz,
   status text not null default 'active' check (status in ('active','banned')),
-  line_user_id text unique,           -- links to the existing LINE bot approval list (ACC_<userId>)
+  line_user_id text unique,           -- ไว้เชื่อมกับรายชื่ออนุมัติของบอท LINE ภายหลัง
   created timestamptz not null default now()
 );
 
 create table payments (
-  id text primary key,                -- Omise charge id
+  id text primary key,
   user_id uuid not null references profiles on delete cascade,
-  plan text not null,
-  amount int not null,                -- baht
-  method text not null,               -- promptpay | card
-  status text not null,               -- pending | paid | failed | refunded
-  at timestamptz not null default now()
+  plan text not null, amount int not null, method text not null,
+  status text not null, at timestamptz not null default now()
 );
 
-create table lookups (                -- free tier: 3 lookups per day
+create table lookups (
   user_id uuid references profiles on delete cascade,
   day date not null default current_date,
   n int not null default 0,
@@ -34,16 +32,56 @@ create table lookups (                -- free tier: 3 lookups per day
 create table settings (k text primary key, v jsonb not null);
 insert into settings values ('safeWords','true'),('trialDays','14'),('aiDailyCap','150');
 
-create table audit_log (id bigserial primary key, at timestamptz default now(), who uuid, what text not null);
+create table audit_log (id bigserial primary key, at timestamptz not null default now(), who uuid, what text not null);
 
--- Row level security: members read only their own rows, admins read all.
+-- helpers
+create function is_admin() returns boolean language sql stable security definer set search_path = public as
+  $$ select exists(select 1 from profiles where id = auth.uid() and role in ('owner','admin') and status = 'active') $$;
+create function is_owner() returns boolean language sql stable security definer set search_path = public as
+  $$ select exists(select 1 from profiles where id = auth.uid() and role = 'owner') $$;
+
+-- new sign-up gets a profile + free trial (days from settings)
+create function handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, name, email, trial_end)
+  values (new.id, split_part(new.email, '@', 1), new.email,
+          now() + make_interval(days => coalesce((select (v)::text::int from settings where k = 'trialDays'), 14)));
+  insert into audit_log (who, what) values (new.id, 'สมัครใหม่ + เริ่มทดลองฟรี: ' || new.email);
+  return new;
+end $$;
+create trigger on_auth_user_created after insert on auth.users for each row execute function handle_new_user();
+
+create function set_my_name(n text) returns void language sql security definer set search_path = public as
+  $$ update profiles set name = left(n, 60) where id = auth.uid() $$;
+
+create function use_lookup() returns void language sql security definer set search_path = public as
+  $$ insert into lookups (user_id) values (auth.uid()) on conflict (user_id, day) do update set n = lookups.n + 1 $$;
+
+create function delete_me() returns void language plpgsql security definer set search_path = public as $$
+begin
+  if is_owner() then raise exception 'owner cannot self-delete'; end if;
+  insert into audit_log (who, what) select auth.uid(), 'ลบบัญชีตัวเอง: ' || email from profiles where id = auth.uid();
+  delete from auth.users where id = auth.uid();
+end $$;
+
+-- Row Level Security
 alter table profiles enable row level security;
 alter table payments enable row level security;
 alter table lookups enable row level security;
-create function is_admin() returns boolean language sql stable as
-  $$ select exists(select 1 from profiles where id = auth.uid() and role in ('owner','admin')) $$;
-create policy own_profile on profiles for select using (id = auth.uid() or is_admin());
-create policy admin_edit on profiles for update using (is_admin());
-create policy own_pay on payments for select using (user_id = auth.uid() or is_admin());
-create policy own_lookups on lookups for all using (user_id = auth.uid());
--- payments rows are inserted only by the Omise webhook (service role), never by the browser.
+alter table settings enable row level security;
+alter table audit_log enable row level security;
+
+create policy read_profiles on profiles for select using (id = auth.uid() or is_admin());
+-- admins edit members; only the owner edits admins; nobody edits the owner row from the browser
+create policy edit_profiles on profiles for update
+  using (is_admin() and role <> 'owner' and (role = 'member' or is_owner()))
+  with check (role <> 'owner');
+create policy read_pay on payments for select using (user_id = auth.uid() or is_admin());
+create policy read_lookups on lookups for select using (user_id = auth.uid());
+create policy read_settings on settings for select using (true);
+create policy owner_settings on settings for all using (is_owner()) with check (is_owner());
+create policy read_log on audit_log for select using (is_admin());
+create policy write_log on audit_log for insert with check (is_admin() and who = auth.uid());
+
+-- หลังสมัครครั้งแรกด้วยอีเมลของพี่ ให้รันบรรทัดนี้ครั้งเดียว (แก้อีเมลก่อน) เพื่อตั้งพี่เป็นเจ้าของ:
+-- update profiles set role = 'owner' where email = 'อีเมลของพี่';

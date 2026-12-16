@@ -32,6 +32,7 @@ const PAGES = [
   ['home', 'หน้าแรก'], ['room', 'ห้องหมูหยอง'], ['scan', 'คัดหุ้น'], ['report', 'รายงานเช้า'], ['calc', 'คำนวณไม้'], ['learn', 'ห้องเรียน']
 ];
 function chrome() {
+  if (Store.mode === 'real') $('#demo').textContent = 'ช่วงเปิดให้ลองใช้ฟรี ยังไม่เก็บเงิน';
   const v = location.hash.slice(1) || 'home', u = Store.me();
   const items = PAGES.concat(Store.isAdmin() ? [['admin', 'หลังบ้าน']] : []);
   $('#nav').innerHTML = items.map(([k, t]) => `<a href="#${k}"${k === v ? ' aria-current="page"' : ''}>${t}</a>`).join('');
@@ -117,11 +118,11 @@ V.login = () => `
     <label for="code">รหัส 6 หลัก</label><input id="code" inputmode="numeric" maxlength="6" required>
     <button class="btn">ยืนยัน</button>
   </form>
-  <div class="card">
+  ${Store.mode === 'real' ? '' : `<div class="card">
     <p class="small">ทางลัดสำหรับดูต้นแบบ</p>
     <div class="row"><button class="btn ghost" data-demo="owner">เข้าเป็นเจ้าของ (หลังบ้าน)</button><button class="btn ghost" data-demo="u_s2">เข้าเป็นสมาชิกทดลอง</button><button class="btn ghost" data-demo="u_s3">เข้าเป็นสมาชิกหมดอายุ</button></div>
     <p class="small">ระบบจริงจะส่งรหัสทางอีเมล หรือเข้าด้วย LINE ได้</p>
-  </div>
+  </div>`}
 </section>`;
 
 V.room = () => {
@@ -239,8 +240,8 @@ V.account = () => {
   <div class="card"><p><b>${esc(u.name)}</b> • ${esc(u.email)}</p><p>สถานะ: <b>${esc(badge(u))}</b></p>
   ${a === 'free' || a === 'expired' ? '<p class="note">แบบฟรี: ค้นหุ้นวันละ ' + Store.FREE_LOOKUPS + ' ครั้ง ดูห้องเรียนและคลิปได้</p>' : ''}</div>
   <h2>ต่ออายุ / อัปเกรด</h2>
-  <div class="plans">${['m1', 'm6', 'y1'].map(k => `<div class="plan"><h3>${Store.PLANS[k].name}</h3><p class="price">${n(Store.PLANS[k].price, 0)} <small>บาท</small></p><button class="btn" data-buy="${k}">จ่ายด้วย PromptPay</button></div>`).join('')}</div>
-  <div id="pay"></div>
+  ${Store.mode === 'real' ? '<p class="note">ช่วงนี้หมูหยองเปิดให้ใช้ฟรี ยังไม่เก็บเงิน ถ้าสิทธิ์หมด ทักแอดมินใน LINE เพื่อต่ออายุได้</p>' : `<div class="plans">${['m1', 'm6', 'y1'].map(k => `<div class="plan"><h3>${Store.PLANS[k].name}</h3><p class="price">${n(Store.PLANS[k].price, 0)} <small>บาท</small></p><button class="btn" data-buy="${k}">จ่ายด้วย PromptPay</button></div>`).join('')}</div>
+  <div id="pay"></div>`}
   <h2>ประวัติการจ่าย</h2>
   <div class="scroll"><table class="tbl"><thead><tr><th>วันที่</th><th>แพ็กเกจ</th><th>จำนวน</th><th>ช่องทาง</th></tr></thead><tbody>${mine.map(p => `<tr><td>${thDate(p.at)}</td><td>${Store.PLANS[p.plan].name}</td><td>${n(p.amount, 0)}</td><td>${esc(p.method)}</td></tr>`).join('') || '<tr><td colspan="4">ยังไม่มี</td></tr>'}</tbody></table></div>
   <h2>เชื่อม LINE</h2><p>เพิ่มเพื่อนบอทหมูหยองเพื่อรับรายงานเช้าและถามในแชท <a href="${LINE_ADD}">เพิ่มเพื่อน @154bxlwe</a></p>
@@ -275,7 +276,7 @@ V.admin = () => {
   </div>
   <h2>บันทึกการทำงาน</h2>
   <ul class="log">${db.log.slice(0, 30).map(l => `<li><time>${new Date(l.at).toLocaleString('th-TH')}</time> ${esc(l.what)}</li>`).join('')}</ul>
-  ${owner ? '<button class="btn ghost" id="a-reset">ล้างข้อมูลทดลองกลับเป็นตัวอย่าง</button>' : ''}
+  ${owner && Store.mode !== 'real' ? '<button class="btn ghost" id="a-reset">ล้างข้อมูลทดลองกลับเป็นตัวอย่าง</button>' : ''}
   </section>`;
 };
 
@@ -302,19 +303,20 @@ function ask(sym) {
   const note = document.querySelector('#view .note'); if (note && Store.lookupsLeft() !== Infinity) note.textContent = 'แบบฟรีเหลือ ' + Store.lookupsLeft() + ' ครั้งวันนี้';
 }
 
-document.addEventListener('submit', e => {
+document.addEventListener('submit', async e => {
   e.preventDefault();
   const id = e.target.id;
   if (id === 'f-email') {
-    const code = Store.requestCode($('#email').value);
-    $('#f-code').hidden = false; $('#codehint').textContent = 'โหมดทดลอง: ระบบจริงจะส่งรหัสไปที่อีเมล รหัสของคุณคือ ' + code; $('#code').focus();
+    const code = await Store.requestCode($('#email').value);
+    if (code && code.error) { toast(code.error); return; }
+    $('#f-code').hidden = false; $('#codehint').textContent = Store.mode === 'real' ? 'ส่งรหัส 6 หลักไปที่อีเมลแล้ว (ดูในกล่องจดหมายขยะด้วย)' : 'โหมดทดลอง: ระบบจริงจะส่งรหัสไปที่อีเมล รหัสของคุณคือ ' + code; $('#code').focus();
   } else if (id === 'f-code') {
-    const r = Store.verifyCode($('#code').value, $('#nm').value.trim());
+    const r = await Store.verifyCode($('#code').value, $('#nm').value.trim());
     if (!r.ok) { toast(r.msg); return; }
     toast('ยินดีต้อนรับ ' + r.user.name); location.hash = 'room';
   } else if (id === 'f-room') ask($('#q').value);
 });
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const t = e.target.closest('button, a'); if (!t) return;
   const d = t.dataset;
   if (d.demo) { Store.demoLogin(d.demo); location.hash = d.demo === 'owner' ? 'admin' : 'room'; render(); }
@@ -324,13 +326,13 @@ document.addEventListener('click', e => {
     const p = Store.PLANS[d.buy];
     $('#pay').innerHTML = `<div class="card qr"><p>สแกน PromptPay ${n(p.price, 0)} บาท</p><div class="qrbox" aria-label="ตัวอย่าง QR">QR ตัวอย่าง</div><p class="small">ระบบจริงสร้าง QR ผ่าน Omise แล้วเปิดสิทธิ์ทันทีเมื่อเงินเข้า</p><button class="btn" data-paid="${d.buy}">จำลองว่าจ่ายแล้ว</button></div>`;
   }
-  else if (d.paid) { Store.checkout(d.paid); toast('เปิดสิทธิ์แล้ว ขอบคุณที่สนับสนุนหมูหยอง'); render(); }
-  else if (d.ext) { Store.extend(d.ext, 30); render(); toast('ต่ออายุ 30 วันแล้ว'); }
-  else if (d.ban) { const u = Store.db().users.find(x => x.id === d.ban); Store.adminSet(d.ban, { status: u.status === 'banned' ? 'active' : 'banned' }, u.status === 'banned' ? 'ปลดระงับ' : 'ระงับ'); render(); }
-  else if (d.role) { const u = Store.db().users.find(x => x.id === d.role); Store.adminSet(d.role, { role: u.role === 'admin' ? 'member' : 'admin' }, u.role === 'admin' ? 'ถอดแอดมิน' : 'ตั้งเป็นแอดมิน'); render(); }
-  else if (t.id === 'logout') { Store.logout(); location.hash = 'home'; render(); }
+  else if (d.paid) { await Store.checkout(d.paid); toast('เปิดสิทธิ์แล้ว ขอบคุณที่สนับสนุนหมูหยอง'); render(); }
+  else if (d.ext) { await Store.extend(d.ext, 30); render(); toast('ต่ออายุ 30 วันแล้ว'); }
+  else if (d.ban) { const u = Store.db().users.find(x => x.id === d.ban); await Store.adminSet(d.ban, { status: u.status === 'banned' ? 'active' : 'banned' }, u.status === 'banned' ? 'ปลดระงับ' : 'ระงับ'); render(); }
+  else if (d.role) { const u = Store.db().users.find(x => x.id === d.role); await Store.adminSet(d.role, { role: u.role === 'admin' ? 'member' : 'admin' }, u.role === 'admin' ? 'ถอดแอดมิน' : 'ตั้งเป็นแอดมิน'); render(); }
+  else if (t.id === 'logout') { await Store.logout(); location.hash = 'home'; render(); }
   else if (t.id === 'del') { $('#delbox').innerHTML = '<div class="card"><p>ลบบัญชีและข้อมูลทั้งหมดถาวร แน่ใจไหม</p><button class="btn danger" id="del2">ยืนยันลบ</button></div>'; }
-  else if (t.id === 'del2') { Store.deleteMe(); toast('ลบบัญชีแล้ว'); location.hash = 'home'; render(); }
+  else if (t.id === 'del2') { await Store.deleteMe(); toast('ลบบัญชีแล้ว'); location.hash = 'home'; render(); }
   else if (t.id === 'a-reset') { Store.reset(); Store.demoLogin('owner'); render(); toast('ล้างข้อมูลทดลองแล้ว'); }
 });
 document.addEventListener('input', e => {
@@ -340,16 +342,17 @@ document.addEventListener('input', e => {
   else if (/^c-/.test(id)) calcRun();
   else if (id === 'a-q') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#a-tbl tbody tr').forEach(r => { r.hidden = !r.dataset.q.includes(q); }); }
 });
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
   const id = e.target.id;
   if (/^s-/.test(id)) scanRows();
-  else if (id === 'a-safe') { Store.setting('safeWords', e.target.checked); render(); }
+  else if (id === 'a-safe') { await Store.setting('safeWords', e.target.checked); render(); }
   else if (id === 'a-trial') Store.setting('trialDays', +e.target.value);
   else if (id === 'a-cap') Store.setting('aiDailyCap', +e.target.value);
 });
 window.addEventListener('hashchange', render);
 
 (async () => {
+  if (Store.init) await Store.init();
   render();
   [SIG, MORNING] = await Promise.all([getJSON('signals.json'), getJSON('morning.json')]);
   if (MORNING) MORNING = { date: MORNING.date, text: MORNING.text };

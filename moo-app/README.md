@@ -22,8 +22,13 @@
 อ่าน `https://takiaktak.github.io/-/signals.json` และ `morning.json` ก่อน ถ้าเปิดไม่ได้ใช้สำเนาใน `data/`
 ก่อนขายจริงต้องเปลี่ยนแหล่งราคาเป็นแบบมีสิทธิ์ใช้เชิงพาณิชย์ (Yahoo ห้ามขายต่อ)
 
-## ไปสู่ของจริง
-1. สร้าง Supabase แล้วรัน `supabase/schema.sql`
-2. แทน `store.js` ด้วยตัวที่เรียก Supabase (ชื่อฟังก์ชันเดิม)
-3. Omise PromptPay + webhook เพิ่มแถวใน payments แล้วต่ออายุ
-4. ย้ายส่วนสมาชิกไปโฮสต์ที่ล็อกอินได้ (รีโปนี้เป็นสาธารณะ)
+## เปิดระบบสมาชิกจริง (ยังไม่เก็บเงิน)
+1. สมัคร Supabase (ฟรี) สร้างโปรเจกต์ ภูมิภาค Singapore
+2. SQL Editor → วาง `supabase/schema.sql` → Run
+3. ใส่ Project URL กับ anon key ใน `config.js` (เปิดเผยได้ ข้อมูลถูกคุมด้วย Row Level Security)
+4. สมัครด้วยอีเมลเจ้าของ แล้วรันบรรทัด `update profiles set role = 'owner' ...` ท้าย schema.sql
+5. เมื่อมี config เว็บจะโหลด `store-supabase.js` แทนโหมดทดลองเอง ปุ่มจ่ายเงินซ่อน แอดมินต่ออายุให้เอง
+
+## ภายหลัง
+- Omise PromptPay + webhook เพิ่มแถวใน payments แล้วต่ออายุ
+- ย้ายส่วนสมาชิกไปโฮสต์ที่ล็อกอินได้ (รีโปนี้เป็นสาธารณะ)
