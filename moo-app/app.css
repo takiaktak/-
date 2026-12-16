@@ -93,3 +93,4 @@ dl div{border-top:1px solid var(--line);padding-top:6px}dt{font-size:13px;color:
 #nav a{flex:none}
 .hero .board p{color:inherit;font-size:15px}
 .mini p{color:var(--goldink)}
+[hidden]{display:none!important}
