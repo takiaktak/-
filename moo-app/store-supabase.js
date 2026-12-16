@@ -49,7 +49,7 @@ window.Store = (function () {
     useLookup: function () { if (!me() || full()) return; used++; sb.rpc('use_lookup'); },
     requestCode: async function (email) {
       pendingEmail = email.trim().toLowerCase();
-      var r = await sb.auth.signInWithOtp({ email: pendingEmail, options: { shouldCreateUser: true } });
+      var r = await sb.auth.signInWithOtp({ email: pendingEmail, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
       return r.error ? { error: 'ส่งรหัสไม่สำเร็จ ลองใหม่อีกครั้ง' } : 'sent';
     },
     verifyCode: async function (code, name) {

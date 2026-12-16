@@ -111,7 +111,7 @@ V.login = () => `
   <form id="f-email" class="card">
     <label for="email">อีเมล</label><input id="email" type="email" required autocomplete="email" placeholder="you@example.com">
     <label for="nm">ชื่อที่ให้หมูหยองเรียก (สมัครใหม่)</label><input id="nm" autocomplete="nickname">
-    <button class="btn">ขอรหัส 6 หลัก</button>
+    <button class="btn">${Store.mode === 'real' ? 'ส่งลิงก์เข้าอีเมล' : 'ขอรหัส 6 หลัก'}</button>
   </form>
   <form id="f-code" class="card" hidden>
     <p id="codehint" class="note"></p>
@@ -309,7 +309,7 @@ document.addEventListener('submit', async e => {
   if (id === 'f-email') {
     const code = await Store.requestCode($('#email').value);
     if (code && code.error) { toast(code.error); return; }
-    $('#f-code').hidden = false; $('#codehint').textContent = Store.mode === 'real' ? 'ส่งรหัส 6 หลักไปที่อีเมลแล้ว (ดูในกล่องจดหมายขยะด้วย)' : 'โหมดทดลอง: ระบบจริงจะส่งรหัสไปที่อีเมล รหัสของคุณคือ ' + code; $('#code').focus();
+    $('#f-code').hidden = false; $('#codehint').textContent = Store.mode === 'real' ? 'ส่งอีเมลแล้ว กดลิงก์ในอีเมลเพื่อเข้าได้เลย หรือถ้าอีเมลมีรหัส 6 หลัก ใส่ด้านล่าง (ดูในกล่องจดหมายขยะด้วย)' : 'โหมดทดลอง: ระบบจริงจะส่งรหัสไปที่อีเมล รหัสของคุณคือ ' + code; $('#code').focus();
   } else if (id === 'f-code') {
     const r = await Store.verifyCode($('#code').value, $('#nm').value.trim());
     if (!r.ok) { toast(r.msg); return; }
