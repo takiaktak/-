@@ -49,8 +49,9 @@ var API = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7Zo
 
 var qs = new URLSearchParams(location.search);
 var SYM = (qs.get('s') || qs.get('symbol') || 'SET:PTT').toUpperCase().replace(/[^A-Z0-9:._!^=-]/g, '');
-var BARE = /^(SET:)?[A-Z]{1,6}$/.test(SYM) ? SYM.replace(/^SET:/, '') : '';   // ชื่อเปล่าหรือ SET: ถ้าไม่เจอในหุ้นไทย ลองหุ้นสหรัฐต่อ
+var BARE = /^(SET:)?[A-Z][A-Z0-9]{0,9}$/.test(SYM) ? SYM.replace(/^SET:/, '') : '';   // ชื่อเปล่าหรือ SET: ถ้าไม่เจอในหุ้นไทย ลองหุ้นสหรัฐต่อ
 if (SYM.indexOf(':') < 0) SYM = (BARE ? 'SET:' : '') + SYM;
+var SET_INDEX = /^SET:(SET|SET50|SET100|MAI)$/.test(SYM);   // Yahoo ไม่มีกราฟย้อนหลังของดัชนีไทย
 var TF_NAME = { '1': '1 นาที', '5': '5 นาที', '15': '15 นาที', '30': '30 นาที', '60': '1 ชม.', '120': '2 ชม.', '240': '4 ชม.', D: 'วัน', W: 'สัปดาห์', M: 'เดือน' };
 var TF = TF_NAME[qs.get('tf')] ? qs.get('tf') : 'D';
 var INTRA = /^\d+$/.test(TF);
@@ -113,11 +114,11 @@ function setSym(s) {
 }
 function load(s) { return fetch(API + '?ohlc=' + encodeURIComponent(s) + '&tf=' + TF).then(function (r) { return r.json(); }).then(run); }
 if (!window.MOO_TEST) load(SYM).catch(function (e) {
-  if (!BARE) throw e;
+  if (!BARE || SET_INDEX) throw e;
   document.getElementById('status').textContent = 'ไม่พบ ' + BARE + ' ในหุ้นไทย กำลังลองหุ้นสหรัฐ…';
   return load('NASDAQ:' + BARE).then(function () { setSym('NASDAQ:' + BARE); document.getElementById('status').textContent = ''; });
 }).catch(function (e) {
-  document.getElementById('status').innerHTML = 'โหลดข้อมูล ' + SYM + ' ไม่ได้ (' + String(e.message || e).slice(0, 120) + ')<br><a class="btn" href="' + document.getElementById('tvlink').href + '">เปิดใน TradingView แทน</a>';
+  document.getElementById('status').innerHTML = (SET_INDEX ? 'ดัชนี ' + SYM.slice(4) + ' ยังไม่มีกราฟย้อนหลังจากแหล่งข้อมูลฟรีของหมูหยอง ดูใน TradingView ได้เลยครับ' : 'โหลดข้อมูล ' + SYM + ' ไม่ได้ (' + String(e.message || e).slice(0, 120) + ')') + '<br><a class="btn" href="' + document.getElementById('tvlink').href + '">เปิดใน TradingView แทน</a>';
 });
 </script>
 </body>
