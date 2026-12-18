@@ -45,10 +45,10 @@
   <table id="tbl"></table>
   <div class="full" id="full"></div>
   <a class="btn" id="tvlink" target="_blank" rel="noopener">📈 เปิดกราฟทั่วไปใน TradingView (ไม่มีอินดิเคเตอร์)</a>
-  <p class="legend">ข้อมูลราคาจาก Yahoo Finance (อาจช้า 15–20 นาที) • คำนวณตามสูตรหมูหยอง Auto Chart v1.6 (กฎเดียวกับแชท LINE) • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
+  <p class="legend">ข้อมูลราคาจาก Yahoo Finance (อาจช้า 15–20 นาที) • คำนวณด้วยสมองหมูหยองตัวเดียว ใช้ราคาปิดล่าสุดตัดสิน (กฎเดียวกับแชท LINE) • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
 </div>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="moo-core.js?v=2"></script>
+<script src="moo-core.js?v=3"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
 
@@ -148,9 +148,15 @@ function show(A) {
   document.getElementById('full').textContent = A.full;
 }
 
-function run(j) {
+function run(j, jD) {
   if (!j.bars || j.bars.length < 30) throw new Error(j.error || 'ข้อมูลไม่พอ');
-  var A = analyze(j.bars); draw(j.bars, A); show(A);
+  var A = analyze(j.bars); draw(j.bars, A);
+  // คำแนะนำใช้กราฟรายวัน (ราคาปิด) เสมอ ให้ตรงกับเว็บสมาชิก รายงานเช้า และ LINE ทุกช่องทาง
+  if (TF !== 'D' && jD && jD.bars && jD.bars.length >= 30) {
+    var AD = analyze(jD.bars);
+    AD.rows = [['หมายเหตุ', 'คำแนะนำด้านล่างคิดจากกราฟรายวันเสมอ (ตรงกับทุกช่องทาง) • เส้นบนกราฟเป็นของกราฟ' + TF_NAME[TF]]].concat(AD.rows);
+    show(AD);
+  } else show(A);
 }
 window.MOO_RUN = run;
 function setSym(s) {
@@ -160,7 +166,11 @@ function setSym(s) {
   document.getElementById('tvtop').href = 'https://th.tradingview.com/chart/eRJVKN4W/?symbol=' + TVSYM + '&interval=' + TF;
   document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/?symbol=' + TVSYM + '&interval=' + TF;
 }
-function load(s) { return fetch(API + '?ohlc=' + encodeURIComponent(toYahoo(s)) + '&tf=' + TF).then(function (r) { return r.json(); }).then(run); }
+function get(s, tf) { return fetch(API + '?ohlc=' + encodeURIComponent(toYahoo(s)) + '&tf=' + tf).then(function (r) { return r.json(); }); }
+function load(s) {
+  if (TF === 'D') return get(s, 'D').then(function (j) { run(j); });
+  return Promise.all([get(s, TF), get(s, 'D').catch(function () { return null; })]).then(function (x) { run(x[0], x[1]); });
+}
 if (!window.MOO_TEST) load(SYM).catch(function (e) {
   if (!BARE || SET_INDEX) throw e;
   document.getElementById('status').textContent = 'ไม่พบ ' + BARE + ' ในหุ้นไทย กำลังลองหุ้นสหรัฐ…';

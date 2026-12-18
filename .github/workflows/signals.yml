@@ -1,7 +1,8 @@
 name: daily-signals
 on:
   schedule:
-    - cron: '17 23 * * *'   # 06:17 Bangkok, before the 07:41 morning report
+    - cron: '17 23 * * *'   # 06:17 Bangkok, before the 07:41 morning report (US closed)
+    - cron: '47 9 * * 1-5'  # 16:47 Bangkok, after the Thai close, so the website screener matches the chart
   workflow_dispatch:
 permissions:
   contents: write
