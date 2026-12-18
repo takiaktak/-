@@ -256,7 +256,10 @@ def main():
     act_of = lambda x: (x.get("moo") or {}).get("act")
     fresh_b = [x for x in out if act_of(x) == "ซื้อ"]
     fresh_s = [x for x in out if act_of(x) == "ขาย"]
-    recent = [x for x in out if x["last_signal"] and 1 <= x["last_signal"]["bars_ago"] <= 4]
+    gap = lambda x: str((x.get("moo") or {}).get("why", "")).startswith("ข้อมูลราคาขาดช่วง")
+    for x in out:   # fresh = หมูหยองสรุป ซื้อ/ขาย (รายงานเช้าอ่านช่องนี้) ไม่ใช่ B/S ดิบ
+        x["fresh"] = act_of(x) in ("ซื้อ", "ขาย")
+    recent = [x for x in out if x["last_signal"] and 1 <= x["last_signal"]["bars_ago"] <= 4 and not gap(x) and not x["fresh"]]
 
     def line(x):
         return f"{x['symbol']} {x['close']} ({x['date']}) → {act_of(x)}"
