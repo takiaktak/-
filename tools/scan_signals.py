@@ -197,9 +197,13 @@ def main():
         except Exception as e:  # noqa: BLE001
             fails.append(f"{ysym}: {e}")
             continue
-        # crypto trades 24/7: drop today's unfinished UTC bar so signals use closed bars only
-        if ysym.endswith("-USD") and rows and datetime.fromtimestamp(rows[-1][0], timezone.utc).date() == now.date():
+        # drop a bar whose session is still open (same rule as relay ohlc_ "live" + moo-core):
+        # every channel judges on the last CLOSED daily bar
+        reg = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+        if rows and reg.get("end") and rows[-1][0] >= reg.get("start", 0) and now.timestamp() < reg["end"]:
             rows = rows[:-1]
+        elif ysym.endswith("-USD") and rows and datetime.fromtimestamp(rows[-1][0], timezone.utc).date() == now.date():
+            rows = rows[:-1]  # crypto fallback when meta has no trading period
         if len(rows) < 60:
             fails.append(f"{ysym}: only {len(rows)} bars")
             continue
