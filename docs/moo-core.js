@@ -20,7 +20,16 @@ function fmt(x, dp) { if (x == null || isNaN(x)) return '-'; if (dp == null) dp 
 function cross(a, b, i) { return a[i - 1] <= b[i - 1] && a[i] > b[i]; }
 function crossU(a, b, i) { return a[i - 1] >= b[i - 1] && a[i] < b[i]; }
 
-function analyze(bars) {
+// 🧭 Sense ตลาด (docs/sense.json คำนวณวันละ 2 รอบโดย tools/scan_signals.py) ทุกช่องทางใช้ไฟล์เดียวกัน
+// senseFor(sense.json, สัญลักษณ์) → กลุ่ม th / us (คริปโต ทอง ค่าเงิน ดัชนี = ไม่มีไฟตลาด)
+function senseFor(S, sym) {
+  if (!S || !sym) return null; var u = String(sym).toUpperCase();
+  if (/-USD$|^CRYPTO:|^BINANCE:|=F$|=X$|^\^|^TVC:|^OANDA:|^FX/.test(u)) return null;
+  if (/^(?:[A-Z]+:)?(GLD|IAU|SLV|GDX|GDXJ|TLT|IEF|SHY|UUP|FXI|MCHI|INDA|VNM|VGK|EW[A-Z])$/.test(u)) return null;   // ทอง พันธบัตร ETF ประเทศอื่น = ไม่ใช้ไฟตลาดหุ้นสหรัฐ
+  var g = /\.BK$|^SET:|^MAI:/.test(u) ? S.th : S.us;
+  return g && g.light ? { light: g.light, txt: g.txt || '', date: S.date || '' } : null;
+}
+function analyze(bars, sense) {
   // แท่งที่ตลาดยังไม่ปิด (live) ไม่ใช้ตัดสิน ทุกช่องทางใช้ราคาปิดล่าสุดชุดเดียวกัน แสดงราคาระหว่างวันแยกไว้
   var liveBar = null;
   if (bars.length > 1 && bars[bars.length - 1].live) { liveBar = bars[bars.length - 1]; bars = bars.slice(0, -1); }
@@ -121,15 +130,25 @@ function analyze(bars) {
   // ข้อมูลราคาขาดช่วงนานเกิน 20 วัน (เช่น Yahoo หายไปหลายเดือน) อินดิเคเตอร์เชื่อไม่ได้ ห้ามสรุปซื้อ/ขาย
   var gapAt = ''; for (var gi = Math.max(1, L - 60); gi <= L; gi++) { if ((Date.parse(bars[gi].d) - Date.parse(bars[gi - 1].d)) / 864e5 > 20) gapAt = String(bars[gi - 1].d).slice(0, 10) + ' ถึง ' + String(bars[gi].d).slice(0, 10); }
   if (gapAt) { act = 'รอ'; why = 'ข้อมูลราคาขาดช่วง ' + gapAt + ' ตัวเลขอินดิเคเตอร์เชื่อไม่ได้ ยังไม่สรุปซื้อหรือขาย ตรวจกราฟใน TradingView ก่อน'; }
+  // 🧭 Sense (ผู้ใช้เลือก 19 ธ.ค. 2569 "โชว์ไฟ + ลดคำแนะนำได้") ลดได้อย่างเดียว ไม่ยกระดับ
+  var run5 = L >= 5 ? close - c[L - 5] : NaN, runATR = atrV > 0 ? run5 / atrV : NaN, senseNote = [];
+  if (runATR > 3 && act === 'ซื้อ') { act = 'ทยอยซื้อ'; why += ' • 🧭 Sense: ราคาวิ่งขึ้น ' + fmt(runATR, 1) + '×ATR ใน 5 วัน ข่าวดีอาจถูกใส่ในราคาแล้ว อย่าไล่ราคา ทยอยแทน'; }
+  else if (runATR > 2) senseNote.push('ราคาวิ่งขึ้น ' + fmt(runATR, 1) + '×ATR ใน 5 วัน ระวังไล่ราคา');
+  var mLight = sense && sense.light ? sense.light : '';
+  if (mLight === 'red' && (act === 'ซื้อ' || act === 'ทยอยซื้อ')) { act = 'ทยอยซื้อ'; why += ' • 🧭 Sense ตลาด 🔴 ' + (sense.txt || '') + ' ลดเหลือทยอยซื้อไม่เกิน 5%'; }
   if (!/ซื้อ$/.test(act) || act === 'ไม่ซื้อ') allocPct = 0; else if (act === 'ทยอยซื้อ') allocPct = Math.max(5, Math.min(allocPct, 10)); else allocPct = Math.max(10, allocPct);   // ซื้อ ≥10%, ทยอยซื้อ 5–10%
+  if (mLight === 'red' && allocPct > 5) allocPct = 5;
+  var lightIc = mLight === 'red' ? '🔴' : mLight === 'yellow' ? '🟡' : mLight === 'green' ? '🟢' : '⚪';
+  var conf = mLight === 'red' || runATR > 2 || gapAt ? 'ต่ำ' : mLight === 'green' && score >= 5 ? 'สูง' : 'กลาง';
+  var senseTxt = lightIc + ' ' + (mLight ? (sense.txt || '') : 'ไม่มีไฟตลาดสำหรับสินทรัพย์นี้') + (senseNote.length ? ' • ' + senseNote.join(' • ') : '') + ' • ความมั่นใจ' + conf;
   var sigTxt = lastSig === 1 ? 'B ที่ ' + fmt(sigPrice) + ' (' + (L - sigBar) + ' แท่งก่อน)' : lastSig === -1 ? 'S ที่ ' + fmt(sigPrice) + ' (' + (L - sigBar) + ' แท่งก่อน)' : 'ยังไม่มี';
-  var brief = 'ราคาปิด ' + fmt(close) + ' (' + bars[L].d + ')\nแนวโน้ม: ' + trendTxt + '\nEMA50 ' + e50 + ' • EMA200 ' + e200 + ' (ราคา' + (shortUp ? 'เหนือ' : 'ใต้') + ' EMA50 และ' + (aboveS ? 'เหนือ' : 'ใต้') + ' EMA200) • ' + tlTxt + '\nRSI ' + fmt(rsiV, 0) + ' • ADX ' + fmt(adxV, 0) + '\nแนวต้านใกล้สุด ' + (nearRes == null ? '-' : fmt(nearRes)) + ' • แนวรับใกล้สุด ' + (nearSup == null ? '-' : fmt(nearSup)) + '\nสัญญาณล่าสุด: ' + sigTxt + '\nStop ' + fmt(lastSig === 1 ? sigStop : planStop) + (lastSig === 1 ? ' • เป้า ' + fmt(sigTarget) : '') + ' • R:R ถึงแนวต้าน ' + (isNaN(rrRes) ? '-' : '1:' + fmt(rrRes, 1)) + '\nสัดส่วนเงิน ' + allocPct + '% ของพอร์ต\nหมูหยองสรุป: ' + act + '\nเหตุผล: ' + why;
+  var brief = 'ราคาปิด ' + fmt(close) + ' (' + bars[L].d + ')\nแนวโน้ม: ' + trendTxt + '\nEMA50 ' + e50 + ' • EMA200 ' + e200 + ' (ราคา' + (shortUp ? 'เหนือ' : 'ใต้') + ' EMA50 และ' + (aboveS ? 'เหนือ' : 'ใต้') + ' EMA200) • ' + tlTxt + '\nRSI ' + fmt(rsiV, 0) + ' • ADX ' + fmt(adxV, 0) + '\nแนวต้านใกล้สุด ' + (nearRes == null ? '-' : fmt(nearRes)) + ' • แนวรับใกล้สุด ' + (nearSup == null ? '-' : fmt(nearSup)) + '\nสัญญาณล่าสุด: ' + sigTxt + '\nStop ' + fmt(lastSig === 1 ? sigStop : planStop) + (lastSig === 1 ? ' • เป้า ' + fmt(sigTarget) : '') + ' • R:R ถึงแนวต้าน ' + (isNaN(rrRes) ? '-' : '1:' + fmt(rrRes, 1)) + '\nสัดส่วนเงิน ' + allocPct + '% ของพอร์ต\n🧭 Sense: ' + senseTxt + '\nหมูหยองสรุป: ' + act + '\nเหตุผล: ' + why;
 
   return { emaF: emaF, emaS: emaS, markers: markers, res: res, sup: sup, primUp: primUp, fibAt: fibAt, lastSig: lastSig, sigStop: sigStop, sigTarget: sigTarget,
     tl: { ph1: ph1, ph2: ph2, phB1: phB1, phB2: phB2, pl1: pl1, pl2: pl2, plB1: plB1, plB2: plB2 }, tlAt: tlAt, L: L,
-    rows: [['ราคาปิดล่าสุด', fmt(close) + ' (' + bars[L].d + ')']].concat(liveBar ? [['ราคาระหว่างวัน', fmt(liveBar.c) + ' (' + String(liveBar.d).slice(0, 10) + ' ยังไม่ปิดแท่ง • คำแนะนำใช้ราคาปิด)']] : []).concat([ ['แนวโน้ม', trendTxt], ['เส้นแนวโน้ม', tlTxt], ['RSI / ADX', fmt(rsiV, 1) + ' / ' + fmt(adxV, 1)], ['แนวต้านใกล้สุด', nearRes == null ? 'ไม่มี (จุดสูงสุด)' : fmt(nearRes) + ' (+' + fmt((nearRes / close - 1) * 100, 1) + '%)'], ['แนวรับใกล้สุด', nearSup == null ? '-' : fmt(nearSup) + ' (' + fmt((nearSup / close - 1) * 100, 1) + '%)'], ['Fibo (' + (primUp ? 'ขาขึ้น' : 'ขาลง') + ')', fibZone], ['สัญญาณล่าสุด', sigTxt], ['Stop / เป้า', lastSig === 1 ? fmt(sigStop) + ' / ' + fmt(sigTarget) : 'ถ้าซื้อตอนนี้ Stop ' + fmt(planStop)], ['R:R ถึงแนวต้าน', isNaN(rrRes) ? '-' : '1 : ' + fmt(rrRes, 1) + (rrLow ? ' (ต่ำกว่าเกณฑ์ 1:2)' : ' (ผ่าน)')], ['สัดส่วนเงิน', allocPct + '% ของพอร์ต (คะแนน ' + score + '/7) • เสี่ยงไม่เกิน ' + P.riskPct + '%']]),
+    rows: [['ราคาปิดล่าสุด', fmt(close) + ' (' + bars[L].d + ')']].concat(liveBar ? [['ราคาระหว่างวัน', fmt(liveBar.c) + ' (' + String(liveBar.d).slice(0, 10) + ' ยังไม่ปิดแท่ง • คำแนะนำใช้ราคาปิด)']] : []).concat([ ['แนวโน้ม', trendTxt], ['เส้นแนวโน้ม', tlTxt], ['RSI / ADX', fmt(rsiV, 1) + ' / ' + fmt(adxV, 1)], ['แนวต้านใกล้สุด', nearRes == null ? 'ไม่มี (จุดสูงสุด)' : fmt(nearRes) + ' (+' + fmt((nearRes / close - 1) * 100, 1) + '%)'], ['แนวรับใกล้สุด', nearSup == null ? '-' : fmt(nearSup) + ' (' + fmt((nearSup / close - 1) * 100, 1) + '%)'], ['Fibo (' + (primUp ? 'ขาขึ้น' : 'ขาลง') + ')', fibZone], ['สัญญาณล่าสุด', sigTxt], ['Stop / เป้า', lastSig === 1 ? fmt(sigStop) + ' / ' + fmt(sigTarget) : 'ถ้าซื้อตอนนี้ Stop ' + fmt(planStop)], ['R:R ถึงแนวต้าน', isNaN(rrRes) ? '-' : '1 : ' + fmt(rrRes, 1) + (rrLow ? ' (ต่ำกว่าเกณฑ์ 1:2)' : ' (ผ่าน)')], ['สัดส่วนเงิน', allocPct + '% ของพอร์ต (คะแนน ' + score + '/7) • เสี่ยงไม่เกิน ' + P.riskPct + '%'], ['🧭 Sense', senseTxt]]),
     live: liveBar ? { c: liveBar.c, d: liveBar.d } : null, atr: atrV, rsi: rsiV, adx: adxV, e50: emaF[L], e200: emaS[L],
-    act: act, why: why, trendTxt: trendTxt, brief: brief, close: close, stop: lastSig === 1 ? sigStop : planStop, target: lastSig === 1 ? sigTarget : close + P.minRR * (close - planStop), alloc: allocPct, score: score, date: bars[L].d, sigAgo: sigBar < 0 ? -1 : L - sigBar, actCls: act === 'ซื้อ' || act === 'ทยอยซื้อ' ? 'up' : act === 'รอ' ? 'yl' : 'dn',
-    full: '📈 แนวโน้ม: ' + trendTxt + ' • EMA50 ' + fmt(emaF[L]) + ' • EMA200 ' + fmt(emaS[L]) + '\n📐 เส้นแนวโน้ม: ' + tlTxt + '\n🌀 Fibo: ' + fibZone + ' • 38.2% ' + fmt(f382) + ' • 61.8% ' + fmt(f618) + ' • 78.6% ' + fmt(f786) + '\n⚡ ' + momTxt + '\n📊 ' + volTxt + '\n✅ หมูหยองแนะนำ: ' + act + '\n💡 เหตุผล: ' + why };
+    act: act, why: why, trendTxt: trendTxt, sense: { light: mLight || null, conf: conf, txt: senseTxt, run_atr: isNaN(runATR) ? null : Math.round(runATR * 10) / 10 }, brief: brief, close: close, stop: lastSig === 1 ? sigStop : planStop, target: lastSig === 1 ? sigTarget : close + P.minRR * (close - planStop), alloc: allocPct, score: score, date: bars[L].d, sigAgo: sigBar < 0 ? -1 : L - sigBar, actCls: act === 'ซื้อ' || act === 'ทยอยซื้อ' ? 'up' : act === 'รอ' ? 'yl' : 'dn',
+    full: '📈 แนวโน้ม: ' + trendTxt + ' • EMA50 ' + fmt(emaF[L]) + ' • EMA200 ' + fmt(emaS[L]) + '\n📐 เส้นแนวโน้ม: ' + tlTxt + '\n🌀 Fibo: ' + fibZone + ' • 38.2% ' + fmt(f382) + ' • 61.8% ' + fmt(f618) + ' • 78.6% ' + fmt(f786) + '\n⚡ ' + momTxt + '\n📊 ' + volTxt + '\n🧭 Sense: ' + senseTxt + '\n✅ หมูหยองแนะนำ: ' + act + '\n💡 เหตุผล: ' + why };
 }
 

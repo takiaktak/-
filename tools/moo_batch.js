@@ -7,13 +7,15 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'docs', 'moo-core.js'), 'utf8');
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(src + '\n;this.__analyze = analyze; this.__P = P;', ctx);
+vm.runInContext(src + '\n;this.__analyze = analyze; this.__P = P; this.__senseFor = senseFor;', ctx);
 const input = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+// 🧭 Sense ตลาด (ไฟล์เดียวกับที่หน้า chart.html และบอท LINE อ่าน) ไม่มีไฟล์ = ไม่มีไฟตลาด
+let SENSE = null; try { if (process.argv[4]) SENSE = JSON.parse(fs.readFileSync(process.argv[4], 'utf8')); } catch (e) { SENSE = null; }
 const num = (s) => { const m = String(s).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
 const out = {};
 for (const [sym, bars] of Object.entries(input)) {
   try {
-    const A = ctx.__analyze(bars);
+    const A = ctx.__analyze(bars, ctx.__senseFor(SENSE, sym));
     const row = Object.fromEntries(A.rows);
     const alloc = row['สัดส่วนเงิน'] || '';
     const sm = alloc.match(/คะแนน (\d)\/7/);
@@ -26,7 +28,7 @@ for (const [sym, bars] of Object.entries(input)) {
       last_sig: A.lastSig === 1 ? 'B' : A.lastSig === -1 ? 'S' : null,
       sig_bars_ago: (String(row['สัญญาณล่าสุด']).match(/\((\d+) แท่งก่อน\)/) || [])[1] != null ? Number(String(row['สัญญาณล่าสุด']).match(/\((\d+) แท่งก่อน\)/)[1]) : null,
       signal_txt: row['สัญญาณล่าสุด'], rr: row['R:R ถึงแนวต้าน'], support: row['แนวรับใกล้สุด'], resistance: row['แนวต้านใกล้สุด'],
-      brief: A.brief,
+      brief: A.brief, sense: A.sense,
     };
   } catch (e) { out[sym] = { error: String(e && e.message || e) }; }
 }

@@ -171,19 +171,71 @@ def r(x, nd=2):
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(x, nd)
 
 
-def run_moo(bars_by_sym):
+def run_moo(bars_by_sym, sense_path=None):
     """Run docs/moo-core.js (same code as chart.html + LINE bot) through node."""
     tmp = tempfile.mkdtemp()
     fin, fout = os.path.join(tmp, "in.json"), os.path.join(tmp, "out.json")
     with open(fin, "w", encoding="utf-8") as f:
         json.dump(bars_by_sym, f)
     try:
-        subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "moo_batch.js"), fin, fout], check=True, timeout=300)
+        subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "moo_batch.js"), fin, fout] + ([os.path.abspath(sense_path)] if sense_path else []), check=True, timeout=300)
         with open(fout, encoding="utf-8") as f:
             return json.load(f)
     except Exception as e:  # noqa: BLE001
         print("moo-core failed:", e)
         return {}
+
+
+def compute_sense(out, moo_in, now):
+    """🧭 Sense ตลาด (ผู้ใช้เลือก 19 ธ.ค. 2569): วัดบรรยากาศตลาดเป็นตัวเลข คำนวณที่นี่ที่เดียว
+    แล้วทุกช่องทาง (signals.json, chart.html, บอท LINE, เว็บสมาชิก) อ่าน docs/sense.json ไฟล์เดียวกัน
+    - ความกว้างตลาด (มาร์คส์ ลูกตุ้มโลภ/กลัว): % หุ้นในกลุ่มที่ปิดเหนือ EMA50 + RSI เฉลี่ย
+    - วันขายหนัก (โอนีล distribution day): วันที่ตลาดลง ≥0.2% พร้อมวอลุ่มมากกว่าวันก่อน ใน 25 วันทำการ
+      (หมดอายุถ้าตลาดปิดสูงกว่าวันนั้น ≥5% ภายหลัง)
+      สหรัฐใช้ SPY; ไทยใช้ค่าเฉลี่ยหุ้นไทยทั้งกลุ่ม (Yahoo ไม่มีข้อมูล ^SET.BK) วอลุ่มเทียบค่าเฉลี่ย 20 วันของแต่ละตัว
+    ไฟ: 🔴 ความกว้าง <30% หรือ >85% พร้อม RSI เฉลี่ย >65 (ร้อนจัด) หรือวันขายหนัก ≥6 • 🟡 <40% หรือ >75% หรือ ≥4 • 🟢 นอกนั้น"""
+    def group(members, name, idx_sym=None):
+        items = [x for x in out if x["yahoo"] in members and x.get("ema50") is not None]
+        if len(items) < 5:
+            return None
+        breadth = round(100 * sum(1 for x in items if x["close"] > x["ema50"]) / len(items))
+        rsis = [x["rsi"] for x in items if x.get("rsi") is not None]
+        rsi_avg = round(sum(rsis) / len(rsis), 1) if rsis else None
+        if idx_sym and idx_sym in moo_in:
+            b = moo_in[idx_sym][-27:]
+            series = [(b[i]["c"] / b[i - 1]["c"] - 1, b[i]["v"] or 0, b[i - 1]["v"] or 0) for i in range(1, len(b))]
+        else:   # ดัชนีเฉลี่ยเท่ากันทุกตัว วอลุ่มแต่ละตัวหารค่าเฉลี่ย 20 วันของมันก่อนรวม
+            by_date = {}
+            for x in items:
+                bars = moo_in.get(x["yahoo"]) or []
+                if len(bars) < 50:
+                    continue
+                for i in range(len(bars) - 26, len(bars)):
+                    v20 = sum(bb["v"] or 0 for bb in bars[i - 20:i]) / 20
+                    if bars[i - 1]["c"] and v20 > 0:
+                        e = by_date.setdefault(bars[i]["d"], [0.0, 0.0, 0])
+                        e[0] += bars[i]["c"] / bars[i - 1]["c"] - 1
+                        e[1] += (bars[i]["v"] or 0) / v20
+                        e[2] += 1
+            ds = sorted(d for d, e in by_date.items() if e[2] >= len(items) * 0.6)[-26:]
+            agg = [(by_date[d][0] / by_date[d][2], by_date[d][1] / by_date[d][2]) for d in ds]
+            series = [(agg[i][0], agg[i][1], agg[i - 1][1]) for i in range(1, len(agg))]
+        # วันขายหนักหมดอายุเมื่อดัชนีปิดสูงกว่าวันนั้น ≥5% ภายหลัง (กฎโอนีล)
+        win, lv, x = series[-25:], [], 1.0
+        for ret, _, _ in win:
+            x *= 1 + ret
+            lv.append(x)
+        dist = sum(1 for k, (ret, v, pv) in enumerate(win) if ret <= -0.002 and v > pv and not any(z >= lv[k] * 1.05 for z in lv[k + 1:]))
+        hot = breadth > 85 and (rsi_avg or 0) > 65
+        light = "red" if breadth < 30 or hot or dist >= 6 else "yellow" if breadth < 40 or breadth > 75 or dist >= 4 else "green"
+        mood = "ร้อนจัด คนโลภ" if hot else "ร้อน" if breadth > 75 else "เย็น คนกลัว" if breadth < 30 else "ค่อนข้างเย็น" if breadth < 40 else "ปกติ"
+        txt = f"{name}: หุ้นเหนือ EMA50 {breadth}% ({mood}) • วันขายหนัก {dist}/25 วัน" + (" (สถาบันเริ่มขายของ)" if dist >= 6 else "")
+        return {"light": light, "breadth_pct": breadth, "rsi_avg": rsi_avg, "dist_days": dist, "n": len(items), "txt": txt}
+    th = group({s + ".BK" for s in TH}, "หุ้นไทย")
+    us = group(set(US), "หุ้นสหรัฐ", "SPY")
+    return {"generated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "date": now.astimezone(BKK).strftime("%Y-%m-%d"),
+            "rule": "ใช้ได้แค่ลดคำแนะนำ: ไฟแดง ซื้อ→ทยอยซื้อ สัดส่วน ≤5%; ราคาวิ่ง >3×ATR ใน 5 วัน ซื้อ→ทยอยซื้อ (คำนวณใน docs/moo-core.js)",
+            "th": th, "us": us}
 
 
 def main():
@@ -238,7 +290,13 @@ def main():
         })
         time.sleep(0.25)
     # 🐷 คำแนะนำหลัก = สมองหมูหยองตัวเดียว (docs/moo-core.js) เหมือนหน้า chart.html และบอท LINE
-    moo = run_moo(moo_in)
+    sense = compute_sense(out, moo_in, now)
+    with open("docs/sense.json", "w", encoding="utf-8") as f:
+        json.dump(sense, f, ensure_ascii=False, indent=1)
+    print("sense:", json.dumps({k: (v or {}).get("txt") for k, v in sense.items() if k in ("th", "us")}, ensure_ascii=False))
+    moo = run_moo(moo_in, "docs/sense.json")
+    cut = [k for k, m in moo.items() if "🧭" in str(m.get("why", ""))]
+    print("sense downgraded:", len(cut), ", ".join(f"{k}→{moo[k].get('act')}" for k in cut))
     for x in out:
         x["moo"] = moo.get(x["yahoo"]) or {"error": "moo-core ไม่ได้รัน"}
         m = x["moo"]  # B/S ของสมองหมูหยองเป็นตัวจริง (ตรงกับหน้า chart.html) ของ scan เดิมเก็บไว้เป็น legacy_signal
@@ -269,6 +327,7 @@ def main():
            "generated_bkk": now.astimezone(BKK).strftime("%Y-%m-%d %H:%M"),
            "rules": "B/S + คำแนะนำ จาก docs/moo-core.js (ตัวเดียวกับ chart.html และบอท LINE) กราฟรายวัน 3 ปี; criteria = เกณฑ์ดาว",
            "summary": summary,
+           "sense": sense,
            "verdict_rule": "ใช้ items[].moo.act / trend / why / alloc_pct / stop เท่านั้น (คำแนะนำ 5 คำ: ซื้อ ทยอยซื้อ รอ ไม่ซื้อ ขาย) — มาจาก docs/moo-core.js ตัวเดียวกับ chart.html และ LINE",
            "by_act": {a: [x["symbol"] for x in out if (x.get("moo") or {}).get("act") == a] for a in ("ซื้อ", "ทยอยซื้อ", "รอ", "ไม่ซื้อ", "ขาย")},
            "fresh_buy": [x["symbol"] for x in fresh_b], "fresh_sell": [x["symbol"] for x in fresh_s],

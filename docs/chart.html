@@ -48,7 +48,7 @@
   <p class="legend">ข้อมูลราคาจาก Yahoo Finance (อาจช้า 15–20 นาที) • คำนวณด้วยสมองหมูหยองตัวเดียว ใช้ราคาปิดล่าสุดตัดสิน (กฎเดียวกับแชท LINE) • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
 </div>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="moo-core.js?v=3"></script>
+<script src="moo-core.js?v=4"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
 
@@ -150,10 +150,11 @@ function show(A) {
 
 function run(j, jD) {
   if (!j.bars || j.bars.length < 30) throw new Error(j.error || 'ข้อมูลไม่พอ');
-  var A = analyze(j.bars); draw(j.bars, A);
+  var SS = senseFor(SENSE, toYahoo(CUR));   // 🧭 Sense ตลาดจาก sense.json ไฟล์เดียวกับทุกช่องทาง
+  var A = analyze(j.bars, SS); draw(j.bars, A);
   // คำแนะนำใช้กราฟรายวัน (ราคาปิด) เสมอ ให้ตรงกับเว็บสมาชิก รายงานเช้า และ LINE ทุกช่องทาง
   if (TF !== 'D' && jD && jD.bars && jD.bars.length >= 30) {
-    var AD = analyze(jD.bars);
+    var AD = analyze(jD.bars, SS);
     AD.rows = [['หมายเหตุ', 'คำแนะนำด้านล่างคิดจากกราฟรายวันเสมอ (ตรงกับทุกช่องทาง) • เส้นบนกราฟเป็นของกราฟ' + TF_NAME[TF]]].concat(AD.rows);
     show(AD);
   } else show(A);
@@ -167,7 +168,12 @@ function setSym(s) {
   document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/?symbol=' + TVSYM + '&interval=' + TF;
 }
 function get(s, tf) { return fetch(API + '?ohlc=' + encodeURIComponent(toYahoo(s)) + '&tf=' + tf).then(function (r) { return r.json(); }); }
+var SENSE = null, CUR = '', SENSE_P = fetch('sense.json?h=' + Math.floor(Date.now() / 36e5)).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
 function load(s) {
+  CUR = s;
+  return SENSE_P.then(function (S) { SENSE = S; return load2(s); });
+}
+function load2(s) {
   if (TF === 'D') return get(s, 'D').then(function (j) { run(j); });
   return Promise.all([get(s, TF), get(s, 'D').catch(function () { return null; })]).then(function (x) { run(x[0], x[1]); });
 }
