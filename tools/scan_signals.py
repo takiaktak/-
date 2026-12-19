@@ -191,6 +191,7 @@ def compute_sense(out, moo_in, now):
     แล้วทุกช่องทาง (signals.json, chart.html, บอท LINE, เว็บสมาชิก) อ่าน docs/sense.json ไฟล์เดียวกัน
     - ความกว้างตลาด (มาร์คส์ ลูกตุ้มโลภ/กลัว): % หุ้นในกลุ่มที่ปิดเหนือ EMA50 + RSI เฉลี่ย
     - วันขายหนัก (โอนีล distribution day): วันที่ตลาดลง ≥0.2% พร้อมวอลุ่มมากกว่าวันก่อน ใน 25 วันทำการ
+      (หมดอายุถ้าตลาดปิดสูงกว่าวันนั้น ≥5% ภายหลัง)
       สหรัฐใช้ SPY; ไทยใช้ค่าเฉลี่ยหุ้นไทยทั้งกลุ่ม (Yahoo ไม่มีข้อมูล ^SET.BK) วอลุ่มเทียบค่าเฉลี่ย 20 วันของแต่ละตัว
     ไฟ: 🔴 ความกว้าง <30% หรือ >85% พร้อม RSI เฉลี่ย >65 (ร้อนจัด) หรือวันขายหนัก ≥6 • 🟡 <40% หรือ >75% หรือ ≥4 • 🟢 นอกนั้น"""
     def group(members, name, idx_sym=None):
@@ -219,7 +220,12 @@ def compute_sense(out, moo_in, now):
             ds = sorted(d for d, e in by_date.items() if e[2] >= len(items) * 0.6)[-26:]
             agg = [(by_date[d][0] / by_date[d][2], by_date[d][1] / by_date[d][2]) for d in ds]
             series = [(agg[i][0], agg[i][1], agg[i - 1][1]) for i in range(1, len(agg))]
-        dist = sum(1 for ret, v, pv in series[-25:] if ret <= -0.002 and v > pv)
+        # วันขายหนักหมดอายุเมื่อดัชนีปิดสูงกว่าวันนั้น ≥5% ภายหลัง (กฎโอนีล)
+        win, lv, x = series[-25:], [], 1.0
+        for ret, _, _ in win:
+            x *= 1 + ret
+            lv.append(x)
+        dist = sum(1 for k, (ret, v, pv) in enumerate(win) if ret <= -0.002 and v > pv and not any(z >= lv[k] * 1.05 for z in lv[k + 1:]))
         hot = breadth > 85 and (rsi_avg or 0) > 65
         light = "red" if breadth < 30 or hot or dist >= 6 else "yellow" if breadth < 40 or breadth > 75 or dist >= 4 else "green"
         mood = "ร้อนจัด คนโลภ" if hot else "ร้อน" if breadth > 75 else "เย็น คนกลัว" if breadth < 30 else "ค่อนข้างเย็น" if breadth < 40 else "ปกติ"
@@ -289,6 +295,8 @@ def main():
         json.dump(sense, f, ensure_ascii=False, indent=1)
     print("sense:", json.dumps({k: (v or {}).get("txt") for k, v in sense.items() if k in ("th", "us")}, ensure_ascii=False))
     moo = run_moo(moo_in, "docs/sense.json")
+    cut = [k for k, m in moo.items() if "🧭" in str(m.get("why", ""))]
+    print("sense downgraded:", len(cut), ", ".join(f"{k}→{moo[k].get('act')}" for k in cut))
     for x in out:
         x["moo"] = moo.get(x["yahoo"]) or {"error": "moo-core ไม่ได้รัน"}
         m = x["moo"]  # B/S ของสมองหมูหยองเป็นตัวจริง (ตรงกับหน้า chart.html) ของ scan เดิมเก็บไว้เป็น legacy_signal
