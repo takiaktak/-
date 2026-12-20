@@ -72,8 +72,16 @@ def split_sentences(text):
 def smooth(sent):
     # join Thai-to-Thai spaces so a sentence is read in one breath; keep spaces next to Latin/digits
     return _re.sub(r'(?<=[\u0E00-\u0E7F])\s+(?=[\u0E00-\u0E7F])','',sent) if STYLE=='sent-join' else sent
+SOFT=os.environ.get('SOFT_FX','')   # optional warm/soft post-filter, e.g. calm father-teaching tone
 def speak(text,out):
+    if SOFT:
+        raw=out+'.raw.mp3'; _speak(text,raw)
+        subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',SOFT,'-b:a','128k',out],check=True); return
+    _speak(text,out)
+def _speak(text,out):
     if STYLE=='raw': return tts(text,out)
+    if STYLE=='flow':   # one TTS call per segment: sentences joined with natural pauses, no hard cuts
+        return tts(' '.join(_re.sub(r'(?<=[\u0E00-\u0E7F])\s+(?=[\u0E00-\u0E7F])','',x).rstrip('!')+(' ' if x.endswith(('?','ครับ')) else '') for x in split_sentences(text)),out)
     sents=split_sentences(text); parts=[]
     for k,snt in enumerate(sents):
         f=f'{out}.s{k}.mp3'; tts(smooth(snt),f); parts.append(f)
