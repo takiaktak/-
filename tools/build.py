@@ -5,7 +5,7 @@ import sys, os, json, subprocess, asyncio, wave, struct, math, shutil
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts, time
 VOICE=os.environ.get('VOICE','th-TH-NiwatNeural'); LESSON_RUN=any('learn-' in a for a in sys.argv[1:])  # lessons: slower, higher boy-like voice (8-12 y/o feel)
-RATE=os.environ.get('RATE','+8%'); PITCH=os.environ.get('PITCH','+3Hz')  # same male-host voice for daily clips and lessons (user 2026-12-08)
+RATE=os.environ.get('RATE','-12%'); PITCH=os.environ.get('PITCH','-5Hz')  # same male-host voice for daily clips and lessons (user 2026-12-08)
 W,H=1280,720; FPS=12
 def font(name,size):
     for p in [f'/usr/share/fonts/opentype/tlwg/{name}.otf', f'/usr/share/fonts/truetype/tlwg/{name}.ttf']:
@@ -52,7 +52,7 @@ def tts(text,out):
     # gTTS is slow-ish and plain: speed up a bit and brighten for a cute anchor tone
     subprocess.run(['ffmpeg','-y','-loglevel','error','-i',raw,'-af',os.environ.get('GTTS_AF','asetrate=24000*0.92,aresample=24000,atempo=0.95'),out],check=True)
 import re as _re
-STYLE=os.environ.get('NEWS_STYLE','sent-join')   # raw | sent | sent-join
+STYLE=os.environ.get('NEWS_STYLE','flow')   # raw | sent | sent-join
 GAP=float(os.environ.get('SENT_GAP','0.28'))
 def split_sentences(text):
     # explicit breaks win: "|" or newline written by the script author
@@ -72,7 +72,7 @@ def split_sentences(text):
 def smooth(sent):
     # join Thai-to-Thai spaces so a sentence is read in one breath; keep spaces next to Latin/digits
     return _re.sub(r'(?<=[\u0E00-\u0E7F])\s+(?=[\u0E00-\u0E7F])','',sent) if STYLE=='sent-join' else sent
-SOFT=os.environ.get('SOFT_FX','')   # optional warm/soft post-filter, e.g. calm father-teaching tone
+SOFT=os.environ.get('SOFT_FX','highshelf=f=4500:g=-5,lowshelf=f=180:g=2,acompressor=threshold=-20dB:ratio=2.5:attack=20:release=200,volume=0.9')  # user 2026-12-20: soft C   # optional warm/soft post-filter, e.g. calm father-teaching tone
 def speak(text,out):
     if SOFT:
         raw=out+'.raw.mp3'; _speak(text,raw)
