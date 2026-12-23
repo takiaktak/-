@@ -35,6 +35,7 @@
 <header>🐷 <b>หมูหยอง สนอง Need</b> <span id="sym"></span>
   <form id="f"><span class="sbox"><input id="q" placeholder="ชื่อหรือตัวย่อหุ้นทั่วโลก เช่น PTT, toyota" autocomplete="off" enterkeyhint="search"><div id="sug"></div></span><select id="tf"><option value="1">1 นาที</option><option value="5">5 นาที</option><option value="15">15 นาที</option><option value="30">30 นาที</option><option value="60">1 ชม.</option><option value="120">2 ชม.</option><option value="240">4 ชม.</option><option value="D">วัน</option><option value="W">สัปดาห์</option><option value="M">เดือน</option></select><button>ดู</button></form>
 </header>
+<nav id="tabs" aria-label="หน้าของหุ้นตัวนี้"></nav>
 <div id="chart"></div>
 <div id="status">กำลังโหลดกราฟ...</div>
 <div class="wrap" id="out" style="display:none">
@@ -43,64 +44,30 @@
   <a class="btn" id="tvtop" target="_blank" rel="noopener">📈 TradingView + อินดิเคเตอร์หมูหยอง</a>
   <div class="legend" style="margin:4px 0 0">ปุ่มนี้เปิดเลย์เอาท์หมูหยองของเจ้าของ ต้องล็อกอิน TradingView ของเจ้าของจึงเห็นอินดิเคเตอร์ • เพื่อน ๆ ใช้ปุ่มล่างสุด (กราฟทั่วไป) และดูเส้นหมูหยองจากกราฟด้านบนนี้ได้เลย</div>
   <table id="tbl"></table>
+  <section class="val" id="value"></section>
   <div class="full" id="full"></div>
   <a class="btn" id="tvlink" target="_blank" rel="noopener">📈 เปิดกราฟทั่วไปใน TradingView (ไม่มีอินดิเคเตอร์)</a>
   <p class="legend">ข้อมูลราคาจาก Yahoo Finance (อาจช้า 15–20 นาที) • คำนวณด้วยสมองหมูหยองตัวเดียว ใช้ราคาปิดล่าสุดตัดสิน (กฎเดียวกับแชท LINE) • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
 </div>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <script src="moo-core.js?v=4"></script>
+<script src="moo-sym.js?v=1"></script>
+<script src="moo-value.js?v=1"></script>
+<script src="moo-value-ui.js?v=1"></script>
 <script>
-var API = 'https://script.google.com/macros/s/AKfycbyeff2aeJZhPVIvIovslPuxMgJ7ZoBdam5fRitiPlQkgyomRfoChLxZXZQed28rZ9_A/exec';
 
 var qs = new URLSearchParams(location.search);
 var SYM = (qs.get('s') || qs.get('symbol') || 'SET:PTT').toUpperCase().replace(/[^A-Z0-9:._!^=-]/g, '');
 var BARE = /^(SET:)?[A-Z][A-Z0-9]{0,9}$/.test(SYM) ? SYM.replace(/^SET:/, '') : '';   // ชื่อเปล่าหรือ SET: ถ้าไม่เจอในหุ้นไทย ลองหุ้นสหรัฐต่อ
 if (SYM.indexOf(':') < 0) SYM = (BARE ? 'SET:' : '') + SYM;
 var SET_INDEX = /^SET:(SET|SET50|SET100|MAI)$/.test(SYM);   // Yahoo ไม่มีกราฟย้อนหลังของดัชนีไทย
-var SUF = { HKEX: '.HK', TSE: '.T', LSE: '.L', XETR: '.DE', FWB: '.F', EURONEXT: '.PA', SIX: '.SW', BME: '.MC', MIL: '.MI', SSE: '.SS', SZSE: '.SZ', KRX: '.KS', KOSDAQ: '.KQ', ASX: '.AX', TSX: '.TO', NSE: '.NS', BSE: '.BO', SGX: '.SI', TWSE: '.TW', IDX: '.JK', MYX: '.KL', HOSE: '.VN', BMFBOVESPA: '.SA', OMXSTO: '.ST', OSL: '.OL', OMXCOP: '.CO' };
-function toYahoo(s) {   // ชื่อแบบ TradingView → ชื่อที่ Yahoo ใช้ (ส่งให้ relay)
-  var m = s.match(/^([A-Z_]+):(.+)$/); if (!m || !SUF[m[1]]) return s;
-  var t = m[2]; if (m[1] === 'HKEX') t = ('0000' + t).slice(-Math.max(4, t.length));
-  return t + SUF[m[1]];
-}
-function toTV(s) {      // ชื่อ Yahoo → ชื่อ TradingView สำหรับปุ่มเปิดใน TradingView
-  if (s.indexOf(':') > -1) return s.replace(/^CRYPTO:(\w+)/, 'BINANCE:$1USDT').replace(/^NASDAQ:/, '');
-  var m = s.match(/^(.+)(\.[A-Z]{1,3})$/);
-  if (m) { if (m[2] === '.BK') return 'SET:' + m[1]; for (var k in SUF) if (SUF[k] === m[2]) return k + ':' + (k === 'HKEX' ? String(+m[1]) : m[1]); return m[1]; }
-  var c = s.match(/^(\w+)-USD$/); if (c) return 'BINANCE:' + c[1] + 'USDT';
-  return s;
-}
 var TF_NAME = { '1': '1 นาที', '5': '5 นาที', '15': '15 นาที', '30': '30 นาที', '60': '1 ชม.', '120': '2 ชม.', '240': '4 ชม.', D: 'วัน', W: 'สัปดาห์', M: 'เดือน' };
 var TF = TF_NAME[qs.get('tf')] ? qs.get('tf') : 'D';
 var INTRA = /^\d+$/.test(TF);
 document.getElementById('q').value = SYM;
 document.getElementById('tf').value = TF;
 document.getElementById('tf').onchange = function () { document.getElementById('f').requestSubmit ? document.getElementById('f').requestSubmit() : document.getElementById('f').submit(); };
-function find(q) { return fetch(API + '?find=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (j) { return j.r || []; }); }
-(function () {   // ช่องค้นหา: พิมพ์ชื่อหรือตัวย่อ แล้วเลือกจากรายการ (หุ้นทั่วโลก ETF กองทุน คริปโต)
-  var q = document.getElementById('q'), box = document.getElementById('sug'), timer, seq = 0, list = [], on = -1;
-  function esc(x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function paint() {
-    box.innerHTML = list.map(function (x, i) { return '<div data-i="' + i + '"' + (i === on ? ' class="on"' : '') + '><b>' + esc(x.s) + '</b> ' + esc(x.n) + '<small>' + esc(x.ex) + ' • ' + esc(x.t) + '</small></div>'; }).join('');
-    box.style.display = list.length ? 'block' : 'none';
-  }
-  function go(x) { box.style.display = 'none'; location.search = '?s=' + encodeURIComponent(x.s) + '&tf=' + document.getElementById('tf').value; }
-  q.addEventListener('focus', function () { q.select(); });
-  q.addEventListener('input', function () {
-    clearTimeout(timer); var v = q.value.trim(); on = -1;
-    if (v.length < 2) { list = []; paint(); return; }
-    timer = setTimeout(function () { var my = ++seq; find(v).then(function (r) { if (my === seq) { list = r.slice(0, 10); paint(); } }).catch(function () {}); }, 250);
-  });
-  q.addEventListener('keydown', function (e) {
-    if (!list.length || box.style.display === 'none') return;
-    if (e.key === 'ArrowDown') { on = Math.min(on + 1, list.length - 1); paint(); e.preventDefault(); }
-    else if (e.key === 'ArrowUp') { on = Math.max(on - 1, 0); paint(); e.preventDefault(); }
-    else if (e.key === 'Enter' && on > -1) { go(list[on]); e.preventDefault(); }
-    else if (e.key === 'Escape') { box.style.display = 'none'; }
-  });
-  box.addEventListener('mousedown', function (e) { var d = e.target.closest('[data-i]'); if (d) { e.preventDefault(); go(list[+d.dataset.i]); } });
-  q.addEventListener('blur', function () { setTimeout(function () { box.style.display = 'none'; }, 150); });
-})();
+searchBox(document.getElementById('q'), document.getElementById('sug'), function (s) { location.search = '?s=' + encodeURIComponent(s) + '&tf=' + document.getElementById('tf').value; });
 document.getElementById('f').onsubmit = function (e) {
   e.preventDefault();
   var v = document.getElementById('q').value.trim().toUpperCase();
@@ -109,11 +76,12 @@ document.getElementById('f').onsubmit = function (e) {
     find(v).then(function (r) { if (r[0]) location.search = '?s=' + encodeURIComponent(r[0].s) + '&tf=' + document.getElementById('tf').value; else document.getElementById('status').textContent = 'ไม่พบ ' + v; });
     return;
   }
-  if (v && v.indexOf(':') < 0) v = /^(BTC|ETH|SOL|XRP)/.test(v) ? 'CRYPTO:' + v.replace(/USDT?$/, '') : /^(GOLD|XAU)/.test(v) ? 'TVC:GOLD' : v;
+  v = typed(v);
   location.search = '?s=' + encodeURIComponent(v) + '&tf=' + document.getElementById('tf').value;
 };
 document.getElementById('sym').textContent = SYM + ' • ' + TF_NAME[TF];
 document.title = SYM + ' • หมูหยอง สนอง Need 🐷';
+MOOVUI.tabs(document.getElementById('tabs'), SYM, 'chart');
 var TVSYM = encodeURIComponent(toTV(SYM));
 document.getElementById('tvtop').href = 'https://th.tradingview.com/chart/eRJVKN4W/?symbol=' + TVSYM + '&interval=' + TF;   // เลย์เอาท์หมูหยองของเจ้าของ (มีอินดิเคเตอร์)
 document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/?symbol=' + TVSYM + '&interval=' + TF;            // กราฟทั่วไป (ใครก็เปิดได้)
@@ -146,6 +114,13 @@ function show(A) {
   var act = document.getElementById('act'); act.textContent = '🐷 หมูหยองสรุป: ' + A.act + ' • ' + A.trendTxt; act.className = 'act ' + A.actCls;
   document.getElementById('tbl').innerHTML = A.rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('');
   document.getElementById('full').textContent = A.full;
+  value(CUR, A.act);
+}
+function value(s, act) {   // 💎 มูลค่าหุ้น: ข้อมูลเสริม ไม่เปลี่ยนคำสรุปจากกราฟ
+  var el = document.getElementById('value');
+  if (!MOOV.applies(toYahoo(s).replace(/^CRYPTO:(\w+)$/, '$1-USD').replace(/^TVC:GOLD$/, 'GC=F'))) { el.style.display = 'none'; return; }
+  el.innerHTML = '<h2>💎 มูลค่าหุ้น</h2><p class="sub">กำลังดึงงบการเงิน…</p>';
+  getValue(s).then(function (v) { if (s === CUR) el.innerHTML = MOOVUI.card(v, act); }).catch(function () { if (s === CUR) el.innerHTML = MOOVUI.card(null); });
 }
 
 function run(j, jD) {
@@ -163,11 +138,12 @@ window.MOO_RUN = run;
 function setSym(s) {
   SYM = s; document.getElementById('q').value = s; document.getElementById('sym').textContent = s + ' • ' + TF_NAME[TF];
   document.title = s + ' • หมูหยอง สนอง Need 🐷';
+  MOOVUI.tabs(document.getElementById('tabs'), s, 'chart');
   TVSYM = encodeURIComponent(toTV(s));
   document.getElementById('tvtop').href = 'https://th.tradingview.com/chart/eRJVKN4W/?symbol=' + TVSYM + '&interval=' + TF;
   document.getElementById('tvlink').href = 'https://th.tradingview.com/chart/?symbol=' + TVSYM + '&interval=' + TF;
 }
-function get(s, tf) { return fetch(API + '?ohlc=' + encodeURIComponent(toYahoo(s)) + '&tf=' + tf).then(function (r) { return r.json(); }); }
+var get = getBars;
 var SENSE = null, CUR = '', SENSE_P = fetch('sense.json?h=' + Math.floor(Date.now() / 36e5)).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
 function load(s) {
   CUR = s;
