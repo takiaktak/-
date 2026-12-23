@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ราคาปัจจุบัน • หมูหยอง 🐷</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#131722;--line:#2a2e39;--txt:#e6e6e6;--mut:#9aa0aa;--pink:#f7a1c4}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header b{color:var(--pink)}
+  header form{margin-left:auto;display:flex;gap:6px}
+  header input,header button{background:#1e222d;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:16px}
+  header input{width:200px}
+  .sbox{position:relative}
+  #sug{position:absolute;top:36px;right:0;z-index:20;width:min(330px,92vw);max-height:60vh;overflow:auto;background:#1e222d;border:1px solid var(--line);border-radius:8px;display:none;box-shadow:0 8px 24px #0008}
+  #sug div{padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--line);font-size:14px}
+  #sug div:hover,#sug div.on{background:#2a2e39}
+  #sug small{display:block;color:var(--mut);font-size:12px}
+  main{max-width:960px;margin:auto;padding:14px 12px 40px}
+  .now{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+  .now h1{font-size:18px;margin:0;width:100%;font-weight:600}
+  .now h1 small{color:var(--mut);font-weight:400;font-size:14px}
+  #px{font-size:44px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+  #chg{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+  #when{width:100%;color:var(--mut);font-size:13px}
+  .chips{display:flex;gap:6px;overflow-x:auto;margin:12px 0 8px}
+  .chips button{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--txt);font:600 14px inherit;font-family:inherit;cursor:pointer}
+  .chips button[aria-pressed=true]{background:var(--pink);border-color:var(--pink);color:#111}
+  #c1{height:320px}
+  .link{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:18px 0 0}
+  .link h2{font-size:18px;margin:0;color:var(--pink)}
+  .link p{color:var(--mut);font-size:13px;margin:4px 0 0;line-height:1.5}
+  .lab{font-size:13px;color:var(--mut);margin:10px 0 4px}
+  #read{min-height:24px;font-size:15px;font-variant-numeric:tabular-nums;margin-top:8px}
+  #c2{height:190px}#c3{height:210px}
+  .bars{display:flex;gap:10px;align-items:stretch;height:220px;padding-top:6px}
+  .bars>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:13px;font-variant-numeric:tabular-nums}
+  .bars i{display:block;width:min(56px,80%);background:#5b8def;border-radius:4px 4px 0 0}
+  .bars i.neg{background:#ef5350}.bars i.cur{background:var(--pink)}
+  .bars small{color:var(--mut);margin-top:6px}
+  .btn{display:inline-flex;align-items:center;min-height:44px;margin:12px 8px 0 0;padding:0 14px;background:var(--pink);color:#111;border-radius:8px;text-decoration:none;font-weight:700}
+  .foot{font-size:12px;color:var(--mut);line-height:1.6}
+  @media(max-width:560px){header form{margin-left:0;width:100%}.sbox{flex:1}header input{width:100%}#sug{left:0;right:auto}#c1{height:260px}}
+</style>
+</head>
+<body>
+<header>🐷 <b>หมูหยอง สนอง Need</b> <span id="sym"></span>
+  <form id="f"><span class="sbox"><input id="q" aria-label="ชื่อหุ้น" placeholder="เช่น PTT, NVDA, toyota" autocomplete="off" enterkeyhint="search"><div id="sug"></div></span><button>ดู</button></form>
+</header>
+<nav id="tabs" aria-label="หน้าของหุ้นตัวนี้"></nav>
+<main>
+  <section class="now"><h1 id="name"></h1><span id="px">…</span><span id="chg"></span><span id="when">กำลังดึงราคาล่าสุด</span></section>
+  <div class="chips" id="rng" role="group" aria-label="ช่วงเวลา"></div>
+  <div id="c1"></div>
+  <a class="btn" id="toChart">🐷 ดูคำแนะนำจากกราฟหมูหยอง</a>
+  <section class="link" id="link" hidden>
+    <h2>ราคาเทียบตัววัดมูลค่า</h2>
+    <p>สองกราฟเลื่อนพร้อมกัน แตะตรงไหนก็เห็นราคาและค่าของเดือนนั้น จุดขวาสุดขยับตามราคาปัจจุบัน</p>
+    <div class="chips" id="met" role="group" aria-label="ตัววัด"></div>
+    <div id="read" aria-live="polite"></div>
+    <div id="two"><div class="lab">ราคารายเดือน</div><div id="c2"></div><div class="lab" id="mlab"></div><div id="c3"></div></div>
+    <div id="yr" hidden></div>
+  </section>
+  <section class="val" id="value"><h2>💎 มูลค่าหุ้น</h2><p class="sub">กำลังดึงงบการเงิน…</p></section>
+  <p class="foot">ราคาและงบจาก Yahoo Finance (ราคาอาจช้า 15–20 นาที อัปเดตหน้านี้เองทุก 1 นาที) • ตัววัดมูลค่าเป็นข้อมูลเสริม คำสรุปซื้อขายยังมาจากกราฟหมูหยองเสมอ • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
+</main>
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="moo-sym.js?v=1"></script>
+<script src="moo-value.js?v=1"></script>
+<script src="moo-value-ui.js?v=1"></script>
+<script>
+var $ = function (i) { return document.getElementById(i); }, F = MOOV.fmt;
+var qs = new URLSearchParams(location.search);
+var SYM = (qs.get('s') || 'SET:PTT').toUpperCase().replace(/[^A-Z0-9:._!^=-]/g, '');
+var BARE = /^(SET:)?[A-Z][A-Z0-9]{0,9}$/.test(SYM) ? SYM.replace(/^SET:/, '') : '';
+if (SYM.indexOf(':') < 0) SYM = (BARE ? 'SET:' : '') + SYM;
+var LIVE = null, VAL = null, D = null, RNG = '1', MET = 'pe';
+var RNGS = [['1', 'วันนี้'], ['5', '5 วัน'], ['60', '1 เดือน'], ['D', '1 ปี'], ['W', '5 ปี']];
+var METS = [['pe', 'P/E'], ['pb', 'P/BV'], ['roe', 'ROE'], ['ni', 'กำไรสุทธิ'], ['de', 'D/E']];
+
+function go(s) { location.href = 'price.html?s=' + encodeURIComponent(s); }
+searchBox($('q'), $('sug'), go);
+$('f').onsubmit = function (e) {
+  e.preventDefault(); var v = $('q').value.trim(); if (!v) return;
+  if (/\s/.test(v) || /[^\x00-\x7f]/.test(v)) { find(v).then(function (r) { if (r[0]) go(r[0].s); else $('when').textContent = 'ไม่พบ ' + v; }); return; }
+  go(typed(v));
+};
+function head() {
+  $('q').value = SYM; $('sym').textContent = SYM; $('name').textContent = SYM; document.title = SYM + ' ราคาปัจจุบัน • หมูหยอง 🐷';
+  $('toChart').href = 'chart.html?s=' + encodeURIComponent(SYM);
+  MOOVUI.tabs($('tabs'), SYM, location.hash === '#value' ? 'value' : 'price');
+}
+window.addEventListener('hashchange', head);
+function chips(el, list, on, cb) {
+  el.innerHTML = list.map(function (x) { return '<button type="button" data-v="' + x[0] + '" aria-pressed="' + (x[0] === on) + '">' + x[1] + '</button>'; }).join('');
+  el.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; [].forEach.call(el.children, function (x) { x.setAttribute('aria-pressed', x === b); }); cb(b.dataset.v); };
+}
+var OPT = { autoSize: true, layout: { background: { color: 'transparent' }, textColor: '#c9ccd3' }, grid: { vertLines: { visible: false }, horzLines: { color: '#1c2130' } }, rightPriceScale: { borderVisible: false, minimumWidth: 72 }, timeScale: { borderColor: '#2a2e39', secondsVisible: false }, crosshair: { mode: 1 }, handleScroll: { vertTouchDrag: false } };
+function mk(el, o) { return LightweightCharts.createChart(el, Object.assign({}, OPT, o || {})); }
+
+/* ---------- ราคาปัจจุบัน ---------- */
+var ch1 = null, s1 = null, base1 = null;
+function cut(j) {   // ตัดช่วงให้ตรงปุ่ม
+  var b = j.bars || []; if (!b.length) return b;
+  if (RNG === '1') { var d = b[b.length - 1].d.slice(0, 10); return b.filter(function (x) { return x.d.slice(0, 10) === d; }); }
+  if (RNG === '5') { var ds = []; b.forEach(function (x) { var k = x.d.slice(0, 10); if (ds.indexOf(k) < 0) ds.push(k); }); var from = ds[Math.max(0, ds.length - 5)]; return b.filter(function (x) { return x.d.slice(0, 10) >= from; }); }
+  var days = { '60': 31, D: 366, W: 1827 }[RNG], lim = new Date(Date.parse(b[b.length - 1].d.slice(0, 10)) - days * 864e5).toISOString().slice(0, 10);
+  return b.filter(function (x) { return x.d.slice(0, 10) >= lim; });
+}
+function prevClose(day) { var b = (D && D.bars) || [], p = null; b.forEach(function (x) { if (x.d.slice(0, 10) < day) p = x.c; }); return p; }
+function paint1(j) {
+  var b = cut(j); if (!b.length) throw new Error(j.error || 'ไม่มีข้อมูล');
+  var intra = /^\d+$/.test(RNG), ref = RNG === '1' ? prevClose(b[0].d.slice(0, 10)) : null; if (ref == null) ref = b[0].c;
+  if (ch1) ch1.remove();
+  ch1 = mk($('c1'), { timeScale: { borderColor: '#2a2e39', timeVisible: intra, secondsVisible: false } });
+  s1 = ch1.addBaselineSeries({ baseValue: { type: 'price', price: ref }, topLineColor: '#26a69a', topFillColor1: 'rgba(38,166,154,.28)', topFillColor2: 'rgba(38,166,154,.03)', bottomLineColor: '#ef5350', bottomFillColor1: 'rgba(239,83,80,.03)', bottomFillColor2: 'rgba(239,83,80,.28)', lineWidth: 2 });
+  s1.setData(b.map(function (x) { return { time: x.t, value: x.c }; }));
+  s1.createPriceLine({ price: ref, color: '#8a8f98', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: RNG === '1' ? 'ปิดวันก่อน' : 'ต้นช่วง' });
+  ch1.timeScale().fitContent();
+}
+function drawRange() { var my = RNG; return (my === 'D' && D ? Promise.resolve(D) : getBars(SYM, my)).then(function (j) { if (my === RNG) paint1(j); }); }
+function now() {   // ราคาล่าสุด: แท่ง 1 นาทีล่าสุด ถ้าไม่มีใช้แท่งวัน
+  return getBars(SYM, '1').catch(function () { return {}; }).then(function (j) {
+    var i = (j.bars || [])[(j.bars || []).length - 1], d = D.bars[D.bars.length - 1], x = i && i.d.slice(0, 10) >= d.d.slice(0, 10) ? i : d;
+    var pc = prevClose(x.d.slice(0, 10)), c = x.c - (pc || x.c), up = c >= 0; LIVE = x.c;
+    $('px').textContent = F(x.c, x.c < 1 ? 4 : 2);
+    $('chg').textContent = pc ? (up ? '▲ +' : '▼ ') + F(c, x.c < 1 ? 4 : 2) + ' (' + (up ? '+' : '') + F(c / pc * 100) + '%)' : ''; $('chg').className = up ? 'up' : 'dn';
+    $('when').textContent = (D.cur || '') + ' • ข้อมูลถึง ' + x.d + (d.live ? ' • ตลาดเปิดอยู่' : ' • ตลาดปิดแล้ว') + ' (เวลาของตลาดนั้น)';
+    if (RNG === '1' && i) paint1(j);
+    sync();
+  });
+}
+
+/* ---------- ราคาเทียบตัววัด (ประสานกัน) ---------- */
+var ch2 = null, ch3 = null, s2 = null, s3 = null, H = [];
+function liveVal(k) { var u = k === 'pe' ? VAL.eps : VAL.bv; return LIVE && u > 0 && VAL[k] != null ? LIVE / unit() / u : VAL[k]; }
+function unit() { return D && /^(GBp|ZAc|ILA)$/.test(D.cur) ? 100 : 1; }
+function sync() {   // จุดล่าสุดของทั้งสองกราฟ และตัวเลข P/E, P/BV ในการ์ด ตามราคาปัจจุบัน
+  if (!VAL || !VAL.ok || !LIVE) return;
+  ['pe', 'pb'].forEach(function (k) { var e = document.querySelector('#value [data-k="' + k + '"]'); if (e && VAL[k] != null) e.textContent = F(liveVal(k)) + ' เท่า'; });
+  if (!H.length) return;
+  var l = H[H.length - 1]; l.c = LIVE / unit(); if (l.pe != null) l.pe = liveVal('pe'); if (l.pb != null) l.pb = liveVal('pb');
+  if (s2) s2.update({ time: l.t, value: l.c });
+  if (s3 && (MET === 'pe' || MET === 'pb') && l[MET] != null) s3.update({ time: l.t, value: l[MET] });
+  if (MET === 'pe' || MET === 'pb') read(H.length - 1);
+}
+function read(i) {
+  var h = H[i]; if (!h) return; var n = METS.filter(function (m) { return m[0] === MET; })[0][1], med = VAL[MET + '_med'];
+  $('read').textContent = (i === H.length - 1 ? 'ตอนนี้' : new Date(h.t).toLocaleDateString('th-TH', { month: 'short', year: 'numeric' })) + ': ราคา ' + F(h.c) + ' • ' + n + ' ' + (h[MET] == null ? 'ไม่มีค่า (ขาดทุน)' : F(h[MET]) + ' เท่า') + (med ? ' • ค่ากลาง ' + F(med, 1) : '');
+}
+function lines() {
+  $('two').hidden = false; $('yr').hidden = true;
+  if (ch2) { ch2.remove(); ch3.remove(); }
+  $('mlab').textContent = (MET === 'pe' ? 'P/E' : 'P/BV') + ' รายเดือน (เท่า) เส้นประ = ค่ากลางของตัวเอง';
+  ch2 = mk($('c2'), { timeScale: { visible: false } }); ch3 = mk($('c3'));
+  s2 = ch2.addLineSeries({ color: '#c9ccd3', lineWidth: 2, priceLineVisible: false });
+  s3 = ch3.addLineSeries({ color: '#5b8def', lineWidth: 2, priceLineVisible: false });
+  s2.setData(H.map(function (h) { return { time: h.t, value: h.c }; }));
+  s3.setData(H.map(function (h) { return h[MET] == null ? { time: h.t } : { time: h.t, value: h[MET] }; }));
+  if (VAL[MET + '_med']) s3.createPriceLine({ price: VAL[MET + '_med'], color: '#f6c343', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'ค่ากลาง' });
+  var busy = false;
+  function tie(a, b) { a.timeScale().subscribeVisibleLogicalRangeChange(function (r) { if (busy || !r) return; busy = true; b.timeScale().setVisibleLogicalRange(r); busy = false; }); }
+  function hover(a, b, sb, key) { a.subscribeCrosshairMove(function (p) {
+    if (busy) return; busy = true;
+    var i = p.time ? H.findIndex(function (h) { return h.t === p.time; }) : -1;
+    if (i < 0) { b.clearCrosshairPosition(); read(H.length - 1); } else { var v = H[i][key]; if (v != null) b.setCrosshairPosition(v, p.time, sb); else b.clearCrosshairPosition(); read(i); }
+    busy = false; }); }
+  ch2.timeScale().fitContent(); ch3.timeScale().fitContent();
+  tie(ch2, ch3); tie(ch3, ch2); hover(ch2, ch3, s3, MET); hover(ch3, ch2, s2, 'c');
+  read(H.length - 1);
+}
+function yearly() {
+  $('two').hidden = true; $('yr').hidden = false;
+  var a = VAL.years.filter(function (y) { return y[MET] != null; }), mx = Math.max.apply(null, a.map(function (y) { return Math.abs(y[MET]); })) || 1;
+  $('read').textContent = { roe: 'ROE รายปี (%) เกณฑ์ดี 15% ขึ้นไป', ni: 'กำไรสุทธิรายปี (ล้าน ตามสกุลเงินของงบ)', de: 'D/E รายปี (เท่า) เกณฑ์ดีไม่เกิน 1' }[MET];
+  $('yr').innerHTML = a.length ? '<div class="bars">' + a.map(function (y) { var v = y[MET]; return '<div><span>' + (MET === 'ni' ? F(v / 1e6, 0) : F(v, MET === 'roe' ? 1 : 2)) + '</span><i class="' + (v < 0 ? 'neg' : y.y === 'ล่าสุด' ? 'cur' : '') + '" style="height:' + Math.max(3, Math.abs(v) / mx * 150) + 'px"></i><small>' + escH(y.y) + '</small></div>'; }).join('') + '</div>' : '<p>' + (MET === 'de' ? 'D/E ไม่ใช้กับกลุ่มการเงิน หรือไม่มีข้อมูล' : 'ไม่มีข้อมูล') + '</p>';
+}
+function metric(k) { MET = k; if (k === 'pe' || k === 'pb') lines(); else yearly(); }
+function value() {
+  return getValue(SYM).then(function (v) {
+    VAL = v; $('value').innerHTML = MOOVUI.card(v, null);
+    if (v.name) $('name').innerHTML = escH(SYM.replace(/^[A-Z_]+:/, '')) + ' <small>' + escH(v.name) + '</small>';
+    if (!v.ok) return;
+    H = v.hist || []; var ms = METS.filter(function (m) { return /^p/.test(m[0]) ? H.some(function (h) { return h[m[0]] != null; }) : v.years.some(function (y) { return y[m[0]] != null; }); });
+    if (ms.length) { $('link').hidden = false; MET = ms[0][0]; chips($('met'), ms, MET, metric); metric(MET); }
+    sync();
+  }).catch(function () { $('value').innerHTML = MOOVUI.card(null); }).then(function () { if (location.hash === '#value') $('value').scrollIntoView(); });
+}
+function load(s) {
+  return getBars(s, 'D').then(function (j) {
+    if (!j.bars || !j.bars.length) throw new Error(j.error || 'ไม่มีข้อมูล');
+    SYM = s; D = j; head();
+    chips($('rng'), RNGS, RNG, function (v) { RNG = v; drawRange().catch(function () { $('when').textContent = 'ช่วงนี้ยังดึงกราฟไม่ได้ ลองช่วงอื่น'; }); });
+    value();
+    return now().then(function () { setInterval(function () { if (!document.hidden) now().catch(function () {}); }, 60000); });
+  });
+}
+head();
+if (!window.MOO_TEST) load(SYM).catch(function (e) { if (!BARE) throw e; return load('NASDAQ:' + BARE); }).catch(function (e) {
+  return find(BARE || SYM.replace(/^[A-Z_]+:/, '')).then(function (r) { var h = r.filter(function (x) { return !/=F$/.test(x.s); })[0]; if (!h) throw e; return load(h.s); });
+}).catch(function () { $('px').textContent = '-'; $('when').textContent = 'ไม่พบ ' + SYM + ' ลองพิมพ์ชื่อบริษัทในช่องค้นหาด้านบน แล้วเลือกจากรายการ'; $('value').hidden = true; });
+</script>
+</body>
+</html>
