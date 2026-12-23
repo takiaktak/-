@@ -54,7 +54,7 @@ var MOOV = (function () {
     var la = last(aNI);
     if (tr && (!la || tr.d >= la.d)) { ni = tr; basis = '12 เดือนล่าสุด'; }
     else if (qOk && (!la || q4[3].d >= la.d)) { ni = { d: q4[3].d, v: q4[0].v + q4[1].v + q4[2].v + q4[3].v }; basis = '4 ไตรมาสล่าสุด'; }
-    else if (la) { ni = la; basis = 'งบปีล่าสุด'; } else { ni = null; basis = ''; }
+    else if (la) { ni = la; basis = 'ปีล่าสุด'; } else { ni = null; basis = ''; }
     function newest(k) { var a = last(T['quarterly' + k]), b = last(T['annual' + k]); return !a ? b : !b ? a : a.d >= b.d ? a : b; }
     var eq = newest('StockholdersEquity'), debt = newest('TotalDebt'), ta = newest('TotalAssets'), sh = newest('OrdinarySharesNumber') || newest('ShareIssued'), fcf = last(T.trailingFreeCashFlow) || last(T.annualFreeCashFlow);
     var shK = sym === 'BRK-B' ? 1500 : 1;   // Yahoo นับหุ้น Berkshire เป็นหุ้น A (1 A = 1,500 B)
@@ -65,6 +65,7 @@ var MOOV = (function () {
       var fr = (((fx || {}).chart || {}).result || [])[0]; rate = !us && fr && fr.meta ? fr.meta.regularMarketPrice : null;
       notes.push(rate ? 'งบเป็น ' + T.cur + ' แปลงเป็น ' + mc[0] + ' ด้วยอัตราแลกเปลี่ยนล่าสุด' : 'งบเป็น ' + T.cur + ' แต่ราคาเป็น ' + mc[0] + (us ? ' (น่าจะเป็น ADR) ' : ' ') + 'จึงไม่คำนวณ P/E, P/BV เพื่อกันตัวเลขผิด');
     }
+    if (eq && ni && (Date.parse(ni.d) - Date.parse(eq.d)) / DAY > 60) notes.push('ส่วนผู้ถือหุ้นใช้งบถึง ' + eq.d + ' (งบใหม่กว่ายังไม่เข้าแหล่งข้อมูล)');
     var eps = null, bv = null, pe = null, pb = null;
     if (rate && sh && sh.v > 0) {
       if (ni) eps = ni.v * rate / (sh.v * shK);
@@ -93,12 +94,15 @@ var MOOV = (function () {
     var graham = eps > 0 && bv > 0 ? Math.sqrt(22.5 * eps * bv) : null;
 
     // กราฟย้อนหลัง: P/E และ P/BV รายเดือน ใช้กำไร/ทุนของงบล่าสุดที่ออกแล้ว ณ เดือนนั้น (เผื่อ 60 วันหลังปิดงบ)
+    var niS = aNI.slice(); if (q.length >= 4) for (var qi = 3; qi < q.length; qi++) if ((Date.parse(q[qi].d) - Date.parse(q[qi - 3].d)) / DAY < 300) niS.push({ d: q[qi].d, v: q[qi].v + q[qi - 1].v + q[qi - 2].v + q[qi - 3].v });
+    if (ni) niS.push(ni); niS.sort(function (x, y) { return x.d < y.d ? -1 : 1; });
+    var eqS = (T.annualStockholdersEquity || []).concat(T.quarterlyStockholdersEquity || []).sort(function (x, y) { return x.d < y.d ? -1 : 1; });
     var hist = [], qd = (cr.indicators && cr.indicators.quote && cr.indicators.quote[0]) || {};
     function shAt(d) { var a = (T.annualOrdinarySharesNumber || []).length ? T.annualOrdinarySharesNumber : T.annualShareIssued || [], b = null; a.forEach(function (x) { if (x.d <= d) b = x; }); return b ? b.v : sh ? sh.v : null; }
     function asOf(a, t) { var b = null; (a || []).forEach(function (x) { if (Date.parse(x.d) + 60 * DAY <= t) b = x; }); return b; }
     if (rate) (cr.timestamp || []).forEach(function (t, i) {
       var c = qd.close && qd.close[i]; if (c == null) return; c /= mc[1]; t *= 1000;
-      var n1 = asOf(aNI, t + 30 * DAY), b1 = asOf(T.annualStockholdersEquity, t + 30 * DAY); if (!n1 && !b1) return;
+      var n1 = asOf(niS, t + 30 * DAY), b1 = asOf(eqS, t + 30 * DAY); if (!n1 && !b1) return;
       var s = shAt((n1 || b1).d); if (!s) return;
       hist.push({ t: new Date(t + 12 * 36e5).toISOString().slice(0, 10), c: r2(c), pe: n1 && n1.v > 0 ? r2(c / (n1.v * rate / (s * shK)), 2) : null, pb: b1 && b1.v > 0 ? r2(c / (b1.v * rate / (s * shK)), 2) : null });
     });
@@ -118,7 +122,7 @@ var MOOV = (function () {
     function vote(name, lo, hi) { votes.push([name, lo ? 1 : hi ? -1 : 0]); }
     if (pe != null) {
       vote('P/E ไม่เกิน 15 (เกรแฮม)', pe <= 15, pe > 25);
-      if (peMed) vote('P/E เทียบค่ากลางของตัวเอง', pe <= peMed * 0.8, pe >= peMed * 1.25);
+      if (peMed) vote('P/E เทียบค่ากลางของตัวเอง', pe <= peMed * 0.8 && pe <= 40, pe >= peMed * 1.25);
       if (pb != null) vote('P/E×P/BV ไม่เกิน 22.5 (เกรแฮม)', pe * pb <= 22.5, pe * pb > 60);
       if (peg != null) vote('PEG ไม่เกิน 1 (ลินช์)', peg <= 1, peg > 2);
     }
@@ -201,7 +205,7 @@ var MOOV = (function () {
     if (!v.ok) return '💎 มูลค่า ' + v.sym + '\n' + v.why;
     return '💎 มูลค่า ' + v.sym.replace(/\.BK$/, '') + ' • ' + v.head + ' • ธุรกิจ' + v.qual + (v.total >= 3 ? ' (' + v.pass + '/' + v.total + ')' : '') + '\n' +
       v.rows.filter(function (r) { return r[0] !== 'mc'; }).map(function (r) { return '• ' + r[1] + ' ' + r[2] + (r[0] === 'pe' && v.pe_med ? ' (ค่ากลางของตัวเอง ' + v.pe_med + ')' : ''); }).join('\n') +
-      (v.warn.length ? '\n⚠️ ' + v.warn.join('\n⚠️ ') : '') + (v.notes.length ? '\nℹ️ ' + v.notes.join('\nℹ️ ') : '') + (act ? '\n🧩 ' + combo(v, act) : '') + '\nงบ' + v.basis + ' ถึง ' + v.asof + ' • ราคา ' + f(v.price) + ' ' + v.cur;
+      (v.warn.length ? '\n⚠️ ' + v.warn.join('\n⚠️ ') : '') + (v.notes.length ? '\nℹ️ ' + v.notes.join('\nℹ️ ') : '') + (act ? '\n🧩 ' + combo(v, act) : '') + '\nงบ ' + v.basis + ' ถึง ' + v.asof + ' • ราคา ' + f(v.price) + ' ' + v.cur;
   }
   return { urls: urls, fxPair: fxPair, fxUrl: fxUrl, build: build, medians: medians, group: group, combo: combo, sites: sites, text: text, applies: applies, fmt: f };
 })();
