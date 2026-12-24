@@ -1,0 +1,17 @@
+name: backtest
+# วัดความแม่นย้อนหลังของ docs/moo-core.js (อ่านอย่างเดียว ไม่ commit อะไร) ผลอยู่ใน log + artifact
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/backtest.js', 'docs/moo-core.js']
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/backtest.js /tmp/backtest.json
+      - uses: actions/upload-artifact@v4
+        with: {name: backtest, path: /tmp/backtest.json}
