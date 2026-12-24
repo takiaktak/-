@@ -145,7 +145,7 @@ function yearOf(h) {   // งบปีไหนแสดงในช่วงป
 }
 function rows() {   // ตัววัดรายปีใช้ราคารายเดือนเต็มช่วงปีที่มีงบ
   if (monthly(MET)) return Promise.resolve(H);
-  return (PM ? Promise.resolve(PM) : getBars(SYM, 'M').then(function (j) { return PM = j.bars || []; })).then(function (b) {
+  return (PM ? Promise.resolve(PM) : getBars(SYM, 'M').then(function (j) { var m = {}; (j.bars || []).forEach(function (x) { m[x.d.slice(0, 10)] = x; }); return PM = Object.keys(m).sort().map(function (k) { return m[k]; }); })).then(function (b) {
     var y0 = VAL.years.filter(function (y) { return y[MET] != null; })[0].y;
     return b.filter(function (x) { return /^\d/.test(y0) ? x.d.slice(0, 4) >= y0 : true; }).map(function (x) { return { t: x.d.slice(0, 10), c: x.c / unit() }; });
   });
