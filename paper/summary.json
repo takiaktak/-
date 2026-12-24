@@ -1,0 +1,46 @@
+{
+ "updated": "2026-12-24T13:00:46.286Z",
+ "start": "2026-12-25",
+ "rules": {
+  "now": {
+   "name": "สูตรปัจจุบัน",
+   "signals": 0,
+   "pending": 0,
+   "open": 0,
+   "closed": 0,
+   "win_pct": null,
+   "avg_ret_pct": null,
+   "avg_R": null,
+   "port": {
+    "end": 100,
+    "per_year_pct": 0,
+    "max_dd_pct": 0,
+    "invested_pct": null
+   },
+   "trades": []
+  },
+  "brk_trail": {
+   "name": "ทะลุจุดสูงสุด 55 วัน + เลื่อน stop",
+   "signals": 0,
+   "pending": 0,
+   "open": 0,
+   "closed": 0,
+   "win_pct": null,
+   "avg_ret_pct": null,
+   "avg_R": null,
+   "port": {
+    "end": 100,
+    "per_year_pct": 0,
+    "max_dd_pct": 0,
+    "invested_pct": null
+   },
+   "trades": []
+  }
+ },
+ "hold_pct": {
+  "ไทย": null,
+  "สหรัฐ": null,
+  "อื่นๆ": null
+ },
+ "missing": []
+}
