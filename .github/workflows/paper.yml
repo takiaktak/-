@@ -1,0 +1,26 @@
+name: paper-log
+# จดผลบนกระดาษทุกเช้า หลังตลาดสหรัฐปิดและก่อนตลาดไทยเปิด (ไม่ใช้เงินจริง ไม่แตะ docs/)
+on:
+  schedule:
+    - cron: '43 23 * * *'   # 06:43 เวลาไทย
+  workflow_dispatch:
+  push:                    # ลองรันเมื่อแก้ตัวจด (branch อื่นไม่ commit)
+    paths: ['tools/paper.js', '.github/workflows/paper.yml']
+permissions:
+  contents: write
+concurrency: paper-log
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/paper.js
+      - name: commit
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "moo-yong-bot"; git config user.email "actions@users.noreply.github.com"
+          git add paper
+          git diff --cached --quiet && exit 0
+          git commit -qm "paper log $(TZ=Asia/Bangkok date +%F)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push && exit 0; sleep 5; done; exit 1
