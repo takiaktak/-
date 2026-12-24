@@ -3,15 +3,18 @@ name: backtest
 on:
   workflow_dispatch:
   push:
-    paths: ['tools/backtest.js', 'docs/moo-core.js']
+    paths: ['tools/backtest.js', 'tools/compare.js', 'docs/moo-core.js']
 permissions:
   contents: read
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: {tool: [backtest, compare]}
     steps:
       - uses: actions/checkout@v4
-      - run: node tools/backtest.js /tmp/backtest.json
+      - run: node tools/${{ matrix.tool }}.js /tmp/${{ matrix.tool }}.json
       - uses: actions/upload-artifact@v4
-        with: {name: backtest, path: /tmp/backtest.json}
+        with: {name: "${{ matrix.tool }}", path: "/tmp/${{ matrix.tool }}.json"}
