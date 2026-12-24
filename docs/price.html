@@ -34,15 +34,13 @@
   .link p{color:var(--mut);font-size:13px;margin:4px 0 0;line-height:1.5}
   .lab{font-size:13px;color:var(--mut);margin:10px 0 4px}
   #read{min-height:24px;font-size:15px;font-variant-numeric:tabular-nums;margin-top:8px}
-  #c2{height:190px}#c3{height:210px}
-  .bars{display:flex;gap:10px;align-items:stretch;height:220px;padding-top:6px}
-  .bars>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:13px;font-variant-numeric:tabular-nums}
-  .bars i{display:block;width:min(56px,80%);background:#5b8def;border-radius:4px 4px 0 0}
-  .bars i.neg{background:#ef5350}.bars i.cur{background:var(--pink)}
-  .bars small{color:var(--mut);margin-top:6px}
+  #c2{height:340px}
+  .keys{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:8px 0 4px}
+  .keys span::before{content:'';display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:currentColor}
+  .keys .kp{color:#c9ccd3}.keys .km{color:#7ba3f5}.keys .kd{color:#f6c343}
   .btn{display:inline-flex;align-items:center;min-height:44px;margin:12px 8px 0 0;padding:0 14px;background:var(--pink);color:#111;border-radius:8px;text-decoration:none;font-weight:700}
   .foot{font-size:12px;color:var(--mut);line-height:1.6}
-  @media(max-width:560px){header form{margin-left:0;width:100%}.sbox{flex:1}header input{width:100%}#sug{left:0;right:auto}#c1{height:260px}}
+  @media(max-width:560px){header form{margin-left:0;width:100%}.sbox{flex:1}header input{width:100%}#sug{left:0;right:auto}#c1{height:260px}#c2{height:300px}}
 </style>
 </head>
 <body>
@@ -57,11 +55,12 @@
   <a class="btn" id="toChart">🐷 ดูคำแนะนำจากกราฟหมูหยอง</a>
   <section class="link" id="link" hidden>
     <h2>ราคาเทียบตัววัดมูลค่า</h2>
-    <p>สองกราฟเลื่อนพร้อมกัน แตะตรงไหนก็เห็นราคาและค่าของเดือนนั้น จุดขวาสุดขยับตามราคาปัจจุบัน</p>
+    <p>ราคากับตัววัดซ้อนในกราฟเดียว ราคาอ่านตัวเลขด้านขวา ตัววัดอ่านตัวเลขด้านซ้าย แตะตรงไหนก็เห็นค่าของเดือนนั้น</p>
     <div class="chips" id="met" role="group" aria-label="ตัววัด"></div>
     <div id="read" aria-live="polite"></div>
-    <div id="two"><div class="lab">ราคารายเดือน</div><div id="c2"></div><div class="lab" id="mlab"></div><div id="c3"></div></div>
-    <div id="yr" hidden></div>
+    <div class="keys" id="keys"></div>
+    <div id="c2"></div>
+    <p id="yr"></p>
   </section>
   <section class="val" id="value"><h2>💎 มูลค่าหุ้น</h2><p class="sub">กำลังดึงงบการเงิน…</p></section>
   <p class="foot">ราคาและงบจาก Yahoo Finance (ราคาอาจช้า 15–20 นาที อัปเดตหน้านี้เองทุก 1 นาที) • ตัววัดมูลค่าเป็นข้อมูลเสริม คำสรุปซื้อขายยังมาจากกราฟหมูหยองเสมอ • เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
@@ -133,51 +132,61 @@ function now() {   // ราคาล่าสุด: แท่ง 1 นาท�
   });
 }
 
-/* ---------- ราคาเทียบตัววัด (ประสานกัน) ---------- */
-var ch2 = null, ch3 = null, s2 = null, s3 = null, H = [];
+/* ---------- ราคาเทียบตัววัด (ซ้อนในกราฟเดียว ราคาแกนขวา ตัววัดแกนซ้าย) ---------- */
+var ch2 = null, s2 = null, s3 = null, H = [], R = [], PM = null;   // H = P/E, P/BV รายเดือนจากงบ • R = แถวที่วาดอยู่ • PM = ราคารายเดือนสำหรับตัววัดรายปี
+var UNIT = { pe: ' เท่า', pb: ' เท่า', roe: '%', ni: ' ล้าน', de: ' เท่า' }, GOOD = { roe: [15, 'เกณฑ์ดี'], de: [1, 'เกณฑ์ดี'] };
+function monthly(k) { return k === 'pe' || k === 'pb'; }
 function liveVal(k) { var u = k === 'pe' ? VAL.eps : VAL.bv; return LIVE && u > 0 && VAL[k] != null ? LIVE / unit() / u : VAL[k]; }
 function unit() { return D && /^(GBp|ZAc|ILA)$/.test(D.cur) ? 100 : 1; }
-function sync() {   // จุดล่าสุดของทั้งสองกราฟ และตัวเลข P/E, P/BV ในการ์ด ตามราคาปัจจุบัน
+function yearOf(h) {   // งบปีไหนแสดงในช่วงปีปฏิทินนั้น หลังปีสุดท้ายใช้งบ 12 เดือนล่าสุด
+  var ys = VAL.years.filter(function (y) { return y[MET] != null; }), last = ys[ys.length - 1], y0 = h.t.slice(0, 4);
+  if (h === R[R.length - 1]) return last;
+  return ys.filter(function (y) { return y.y === y0; })[0] || (last && last.y === 'ล่าสุด' && ys.every(function (y) { return y === last || y.y < y0; }) ? last : null);
+}
+function rows() {   // ตัววัดรายปีใช้ราคารายเดือนเต็มช่วงปีที่มีงบ
+  if (monthly(MET)) return Promise.resolve(H);
+  return (PM ? Promise.resolve(PM) : getBars(SYM, 'M').then(function (j) { var m = {}; (j.bars || []).forEach(function (x) { m[x.d.slice(0, 10)] = x; }); return PM = Object.keys(m).sort().map(function (k) { return m[k]; }); })).then(function (b) {
+    var y0 = VAL.years.filter(function (y) { return y[MET] != null; })[0].y;
+    return b.filter(function (x) { return /^\d/.test(y0) ? x.d.slice(0, 4) >= y0 : true; }).map(function (x) { return { t: x.d.slice(0, 10), c: x.c / unit() }; });
+  });
+}
+function val(h) { if (monthly(MET)) return h[MET]; var y = yearOf(h); return y ? y[MET] / (MET === 'ni' ? 1e6 : 1) : null; }
+function show(v) { return F(v, MET === 'ni' ? 0 : MET === 'roe' ? 1 : 2) + UNIT[MET]; }
+function sync() {   // จุดล่าสุดในกราฟ และตัวเลข P/E, P/BV ในการ์ด ตามราคาปัจจุบัน
   if (!VAL || !VAL.ok || !LIVE) return;
   ['pe', 'pb'].forEach(function (k) { var e = document.querySelector('#value [data-k="' + k + '"]'); if (e && VAL[k] != null) e.textContent = F(liveVal(k)) + ' เท่า'; });
-  if (!H.length) return;
-  var l = H[H.length - 1]; l.c = LIVE / unit(); if (l.pe != null) l.pe = liveVal('pe'); if (l.pb != null) l.pb = liveVal('pb');
+  if (!R.length) return;
+  var l = R[R.length - 1]; l.c = LIVE / unit(); if (l.pe != null) l.pe = liveVal('pe'); if (l.pb != null) l.pb = liveVal('pb');
   if (s2) s2.update({ time: l.t, value: l.c });
-  if (s3 && (MET === 'pe' || MET === 'pb') && l[MET] != null) s3.update({ time: l.t, value: l[MET] });
-  if (MET === 'pe' || MET === 'pb') read(H.length - 1);
+  if (s3 && monthly(MET) && l[MET] != null) s3.update({ time: l.t, value: l[MET] });
+  read(R.length - 1);
 }
+function be(y) { return /^\d{4}$/.test(y) ? String(+y + 543) : y; }   // ปี พ.ศ. ให้ตรงกับแกนกราฟ
+function name() { return METS.filter(function (m) { return m[0] === MET; })[0][1]; }
 function read(i) {
-  var h = H[i]; if (!h) return; var n = METS.filter(function (m) { return m[0] === MET; })[0][1], med = VAL[MET + '_med'];
-  $('read').textContent = (i === H.length - 1 ? 'ตอนนี้' : new Date(h.t).toLocaleDateString('th-TH', { month: 'short', year: 'numeric' })) + ': ราคา ' + F(h.c) + ' • ' + n + ' ' + (h[MET] == null ? 'ไม่มีค่า (ขาดทุน)' : F(h[MET]) + ' เท่า') + (med ? ' • ค่ากลาง ' + F(med, 1) : '');
+  var h = R[i]; if (!h) return; var v = val(h), y = monthly(MET) ? null : yearOf(h);
+  $('read').textContent = (i === R.length - 1 ? 'ตอนนี้' : new Date(h.t).toLocaleDateString('th-TH', { month: 'short', year: 'numeric' })) + ': ราคา ' + F(h.c) + ' • ' + name() + ' ' + (v == null ? (monthly(MET) ? 'ไม่มีค่า (ขาดทุน)' : 'ไม่มีข้อมูล') : show(v)) + (y ? ' (งบ' + (y.y === 'ล่าสุด' ? '' : 'ปี ') + be(y.y) + ')' : '');
 }
-function lines() {
-  $('two').hidden = false; $('yr').hidden = true;
-  if (ch2) { ch2.remove(); ch3.remove(); }
-  $('mlab').textContent = (MET === 'pe' ? 'P/E' : 'P/BV') + ' รายเดือน (เท่า) เส้นประ = ค่ากลางของตัวเอง';
-  ch2 = mk($('c2'), { timeScale: { visible: false } }); ch3 = mk($('c3'));
-  s2 = ch2.addLineSeries({ color: '#c9ccd3', lineWidth: 2, priceLineVisible: false });
-  s3 = ch3.addLineSeries({ color: '#5b8def', lineWidth: 2, priceLineVisible: false });
-  s2.setData(H.map(function (h) { return { time: h.t, value: h.c }; }));
-  s3.setData(H.map(function (h) { return h[MET] == null ? { time: h.t } : { time: h.t, value: h[MET] }; }));
-  if (VAL[MET + '_med']) s3.createPriceLine({ price: VAL[MET + '_med'], color: '#f6c343', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'ค่ากลาง' });
-  var busy = false;
-  function tie(a, b) { a.timeScale().subscribeVisibleLogicalRangeChange(function (r) { if (busy || !r) return; busy = true; b.timeScale().setVisibleLogicalRange(r); busy = false; }); }
-  function hover(a, b, sb, key) { a.subscribeCrosshairMove(function (p) {
-    if (busy) return; busy = true;
-    var i = p.time ? H.findIndex(function (h) { return h.t === p.time; }) : -1;
-    if (i < 0) { b.clearCrosshairPosition(); read(H.length - 1); } else { var v = H[i][key]; if (v != null) b.setCrosshairPosition(v, p.time, sb); else b.clearCrosshairPosition(); read(i); }
-    busy = false; }); }
-  ch2.timeScale().fitContent(); ch3.timeScale().fitContent();
-  tie(ch2, ch3); tie(ch3, ch2); hover(ch2, ch3, s3, MET); hover(ch3, ch2, s2, 'c');
-  read(H.length - 1);
+function metric(k) {
+  MET = k; return rows().then(function (r) { if (k === MET && r.length) { R = r; overlay(); sync(); } }).catch(function () { $('read').textContent = 'ยังดึงกราฟตัววัดนี้ไม่ได้ ลองกดใหม่อีกครั้ง'; });
 }
-function yearly() {
-  $('two').hidden = true; $('yr').hidden = false;
-  var a = VAL.years.filter(function (y) { return y[MET] != null; }), mx = Math.max.apply(null, a.map(function (y) { return Math.abs(y[MET]); })) || 1;
-  $('read').textContent = { roe: 'ROE รายปี (%) เกณฑ์ดี 15% ขึ้นไป', ni: 'กำไรสุทธิรายปี (ล้าน ตามสกุลเงินของงบ)', de: 'D/E รายปี (เท่า) เกณฑ์ดีไม่เกิน 1' }[MET];
-  $('yr').innerHTML = a.length ? '<div class="bars">' + a.map(function (y) { var v = y[MET]; return '<div><span>' + (MET === 'ni' ? F(v / 1e6, 0) : F(v, MET === 'roe' ? 1 : 2)) + '</span><i class="' + (v < 0 ? 'neg' : y.y === 'ล่าสุด' ? 'cur' : '') + '" style="height:' + Math.max(3, Math.abs(v) / mx * 150) + 'px"></i><small>' + escH(y.y) + '</small></div>'; }).join('') + '</div>' : '<p>' + (MET === 'de' ? 'D/E ไม่ใช้กับกลุ่มการเงิน หรือไม่มีข้อมูล' : 'ไม่มีข้อมูล') + '</p>';
+function overlay() {
+  if (ch2) ch2.remove();
+  var ref = monthly(MET) ? (VAL[MET + '_med'] ? [VAL[MET + '_med'], 'ค่ากลางของตัวเอง'] : null) : GOOD[MET];
+  $('keys').innerHTML = '<span class="km">' + name() + ' (ซ้าย' + (UNIT[MET] ? ', ' + UNIT[MET].trim() : '') + ')</span><span class="kp">ราคา (ขวา)</span>' + (ref ? '<span class="kd">' + ref[1] + ' ' + F(ref[0], 1) + '</span>' : '');
+  ch2 = mk($('c2'), { leftPriceScale: { visible: true, borderVisible: false }, rightPriceScale: { borderVisible: false }, localization: { locale: 'th-TH' } });
+  s3 = ch2.addLineSeries({ priceScaleId: 'left', color: '#5b8def', lineWidth: 2, lineType: monthly(MET) ? 0 : 1, priceLineVisible: false,
+    autoscaleInfoProvider: function (o) { var a = o(); if (a && a.priceRange && ref) { a.priceRange.minValue = Math.min(a.priceRange.minValue, ref[0]); a.priceRange.maxValue = Math.max(a.priceRange.maxValue, ref[0]); } return a; },   // ให้เห็นเส้นเกณฑ์เสมอ
+    priceFormat: { type: 'custom', minMove: MET === 'ni' ? 1 : 0.01, formatter: function (v) { return F(v, MET === 'ni' ? 0 : Math.abs(v) >= 100 ? 0 : MET === 'roe' ? 1 : 2); } } });
+  s2 = ch2.addLineSeries({ priceScaleId: 'right', color: '#c9ccd3', lineWidth: 2, priceLineVisible: false });
+  s3.setData(R.map(function (h) { var v = val(h); return v == null ? { time: h.t } : { time: h.t, value: v }; }));
+  s2.setData(R.map(function (h) { return { time: h.t, value: h.c }; }));
+  if (ref) s3.createPriceLine({ price: ref[0], color: '#f6c343', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
+  ch2.subscribeCrosshairMove(function (p) { var i = p.time ? R.findIndex(function (h) { return h.t === p.time; }) : -1; read(i < 0 ? R.length - 1 : i); });
+  ch2.timeScale().fitContent();
+  $('yr').textContent = monthly(MET) ? '' : 'รายปี: ' + VAL.years.filter(function (y) { return y[MET] != null; }).map(function (y) { return be(y.y) + ' = ' + show(y[MET] / (MET === 'ni' ? 1e6 : 1)); }).join(' • ');
+  read(R.length - 1);
 }
-function metric(k) { MET = k; if (k === 'pe' || k === 'pb') lines(); else yearly(); }
 function value() {
   return getValue(SYM).then(function (v) {
     VAL = v; $('value').innerHTML = MOOVUI.card(v, null);
