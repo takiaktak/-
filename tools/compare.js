@@ -145,10 +145,13 @@ function stat(ts, base) {
     edge_R: rd(avg(c.map(ex))), R_ci90: boot(c, t => t.r), edge_ci90: boot(c, ex) };
 }
 
+const watchlist = () => JSON.parse(fs.readFileSync(path.join(D, 'signals.json'), 'utf8')).items.map(i => ({ y: i.yahoo, g: /\.BK$/.test(i.yahoo) ? 'ไทย' : i.group === 'หุ้นสหรัฐ/ETF' ? 'สหรัฐ' : 'อื่นๆ' }));
+async function load(list, from) {   // ดึงราคา + คำนวณคำแนะนำทุกวันตั้งแต่ from (แบ่งงานตามจำนวนคอร์)
+  const n = Math.max(1, os.cpus().length), S = (await Promise.all([...Array(n)].map((_, k) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { from, list: list.filter((_, i) => i % n === k) } }); w.on('message', ok); w.on('error', no); })))).flat().filter(s => s.b.length > 300);
+  return S.sort((a, b) => a.y < b.y ? -1 : 1);
+}
 async function main() {
-  const list = JSON.parse(fs.readFileSync(path.join(D, 'signals.json'), 'utf8')).items.map(i => ({ y: i.yahoo, g: /\.BK$/.test(i.yahoo) ? 'ไทย' : i.group === 'หุ้นสหรัฐ/ETF' ? 'สหรัฐ' : 'อื่นๆ' }));
-  const n = Math.max(1, os.cpus().length), S = (await Promise.all([...Array(n)].map((_, k) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: list.filter((_, i) => i % n === k) }); w.on('message', ok); w.on('error', no); })))).flat().filter(s => s.b.length > 300);
-  S.sort((a, b) => a.y < b.y ? -1 : 1);
+  const list = watchlist(), S = await load(list, FROM);
   report(S, list.length, process.argv[2]);
 }
 function report(S, total, file) {
@@ -169,5 +172,5 @@ function report(S, total, file) {
   if (file) fs.writeFileSync(file, JSON.stringify(out));
   return { out, T };
 }
-if (!isMainThread) (async () => { const r = []; for (const s of workerData) { const b = await bars(s.y); await wait(250); if (b.length > 300) r.push({ y: s.y, g: s.g, b, f: features(b, FROM) }); } parentPort.postMessage(r); })();
-else if (require.main === module) main(); else module.exports = { features, trade, report, VAR, runVar, market, baseline };
+if (!isMainThread) (async () => { const r = []; for (const s of workerData.list) { const b = await bars(s.y); await wait(250); if (b.length > 300) r.push({ y: s.y, g: s.g, b, f: features(b, workerData.from) }); } parentPort.postMessage(r); })();
+else if (require.main === module) main(); else module.exports = { watchlist, load, portfolio, features, trade, report, VAR, runVar, market, baseline };
