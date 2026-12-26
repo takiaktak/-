@@ -1,11 +1,11 @@
 {
- "updated": "2026-12-25T00:16:04.584Z",
+ "updated": "2026-12-26T00:12:41.267Z",
  "start": "2026-12-25",
  "rules": {
   "now": {
    "name": "สูตรปัจจุบัน",
-   "signals": 0,
-   "pending": 0,
+   "signals": 1,
+   "pending": 1,
    "open": 0,
    "closed": 0,
    "win_pct": null,
@@ -13,9 +13,9 @@
    "avg_R": null,
    "port": {
     "end": 100,
-    "per_year_pct": 0,
+    "per_year_pct": null,
     "max_dd_pct": 0,
-    "invested_pct": null
+    "invested_pct": 0
    },
    "trades": []
   },
@@ -30,15 +30,15 @@
    "avg_R": null,
    "port": {
     "end": 100,
-    "per_year_pct": 0,
+    "per_year_pct": null,
     "max_dd_pct": 0,
-    "invested_pct": null
+    "invested_pct": 0
    },
    "trades": []
   }
  },
  "hold_pct": {
-  "ไทย": null,
+  "ไทย": -0.2,
   "สหรัฐ": null,
   "อื่นๆ": null
  },
