@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>หมูหยอง ชนะหุ้น</title>
+<meta name="claude:search" content="ต้นแบบเว็บสมาชิกหมูหยอง ผู้ช่วยอ่านกราฟหุ้นไทย หุ้นสหรัฐ ทอง และคริปโต มีหน้าแรก แพ็กเกจรายเดือน ทดลองฟรี ห้องค้นหุ้น ตัวกรองหุ้น รายงานเช้า เครื่องคำนวณขนาดไม้ และหลังบ้านแอดมินจัดการสมาชิก โทนชมพูเข้มกับสีแชมเปญ คล้ายแอปสมัครสมาชิกวิเคราะห์หุ้น">
+<meta name="theme-color" content="#7a1d4a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@500;600&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#home"><img src="icon.svg" alt="" width="36" height="36"><span>หมูหยอง</span></a>
+  <nav id="nav"></nav>
+  <div id="who"></div>
+</header>
+<div id="demo" class="demo">โหมดทดลอง: ข้อมูลสมาชิกเก็บในเครื่องนี้เท่านั้น ยังไม่มีการเก็บเงินจริง</div>
+<main id="view"><p class="pad">กำลังโหลดหมูหยอง…</p></main>
+<footer class="foot">
+  <p>หมูหยองเป็นเครื่องมือช่วยอ่านกราฟและสื่อการเรียนรู้ ใช้กฎความเสี่ยงเดียวกันทุกช่องทาง ผู้ใช้ตัดสินใจลงทุนเอง การลงทุนมีความเสี่ยง</p>
+  <p>ข้อมูลราคาในต้นแบบนี้มาจากไฟล์สัญญาณรายวันของหมูหยอง (สมองตัวเดียวกับกราฟและบอท LINE)</p>
+</footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script>if (window.MOO_CONFIG && MOO_CONFIG.supabaseUrl) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"><\/script><script src="store-supabase.js"><\/script>');</script>
+<script src="app.js"></script>
+</body>
+</html>
