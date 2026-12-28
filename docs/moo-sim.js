@@ -35,7 +35,7 @@ var MOOSIM = (function () {
   function row(bars, A) {
     if (A.act === 'ไม่ซื้อ' || A.act === 'ขาย') return null;
     var s = run(bars, A.stop); if (!s) return null;
-    return ['🎲 จำลองแผน 10,000 รอบ', 'ถ้าเข้าที่ราคาปิด ' + fmt(s.entry) + ': ถึงเป้า ' + fmt(s.target) + ' ก่อน ' + pct(s.pTarget) + ' • โดน Stop ' + fmt(s.stop) + ' ก่อน ' + pct(s.pStop) + ' • ยังไม่ถึงทั้งคู่ใน ' + s.days + ' วันทำการ ' + pct(s.pNone) + ' (สุ่มจากกราฟเก่า ไม่ใช่คำทำนาย ไม่เปลี่ยนคำสรุป)'];
+    return ['🎲 จำลองแผน 10,000 รอบ', 'ถ้าเข้าที่ราคาปิด ' + fmt(s.entry) + ': ถึงเป้า ' + fmt(s.target) + ' ก่อน ' + pct(s.pTarget) + ' • โดน Stop ' + fmt(s.stop) + ' ก่อน ' + pct(s.pStop) + ' • ยังไม่ถึงทั้งคู่ใน ' + s.days + ' วันทำการ ' + pct(s.pNone) + ' (ตัวเลขประมาณ สุ่มจากกราฟเก่า ทดสอบแล้วยังแยกหุ้นดีกับไม่ดีไม่ได้ อย่าใช้เลือกหุ้น)'];
   }
   return { run: run, row: row };
 })();
