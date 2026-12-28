@@ -14,6 +14,8 @@ var MOOSIM = (function () {
       var p = bars[i - 1].c, b = bars[i];
       if (p > 0 && b.o > 0 && b.l > 0 && b.h > 0 && b.c > 0 && !((Date.parse(b.d) - Date.parse(bars[i - 1].d)) / 864e5 > 20)) pool.push([b.o / p, b.h / p, b.l / p, b.c / p]);
     }
+    // ตัดแนวโน้มเฉลี่ยของอดีตออก (raw = ไม่ตัด แบบในคลิป): หุ้นที่เพิ่งวิ่งแรงไม่ได้แปลว่าจะวิ่งต่อ ผลเทียบราคาจริงอยู่ใน tools/sim_check.js
+    if (!opt.raw && pool.length) { var g = Math.exp(pool.reduce(function (a, q) { return a + Math.log(q[3]); }, 0) / pool.length); pool = pool.map(function (q) { return [q[0] / g, q[1] / g, q[2] / g, q[3] / g]; }); }
     var entry = bars.length ? bars[bars.length - 1].c : NaN, risk = entry - stop;
     if (pool.length < MIN || !(risk > 0) || !(stop > 0)) return null;
     var target = entry + RR * risk, rand = rng(SEED), hit = 0, out = 0;
