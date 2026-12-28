@@ -108,4 +108,4 @@ async function main() {
   console.log('BACKTEST ' + JSON.stringify(out));
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(Object.assign({ trades: T }, out)));
 }
-if (require.main === module) main(); else module.exports = { trade, stats, run, portfolio };
+if (require.main === module) main(); else module.exports = { trade, stats, run, portfolio, bars };
