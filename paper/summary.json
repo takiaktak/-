@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-27T00:09:15.134Z",
+ "updated": "2026-12-28T00:14:26.918Z",
  "start": "2026-12-25",
  "rules": {
   "now": {
@@ -13,7 +13,7 @@
    "avg_R": null,
    "port": {
     "end": 100,
-    "per_year_pct": null,
+    "per_year_pct": 0,
     "max_dd_pct": 0,
     "invested_pct": 0
    },
@@ -30,7 +30,7 @@
    "avg_R": null,
    "port": {
     "end": 100,
-    "per_year_pct": null,
+    "per_year_pct": 0,
     "max_dd_pct": 0,
     "invested_pct": 0
    },
@@ -40,7 +40,7 @@
  "hold_pct": {
   "ไทย": -0.2,
   "สหรัฐ": null,
-  "อื่นๆ": 1
+  "อื่นๆ": -0.5
  },
  "missing": []
 }
