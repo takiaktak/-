@@ -1,23 +1,34 @@
 {
- "updated": "2026-12-28T00:14:26.918Z",
+ "updated": "2026-12-29T00:28:02.422Z",
  "start": "2026-12-25",
  "rules": {
   "now": {
    "name": "สูตรปัจจุบัน",
-   "signals": 1,
-   "pending": 1,
-   "open": 0,
+   "signals": 2,
+   "pending": 0,
+   "open": 1,
    "closed": 0,
    "win_pct": null,
    "avg_ret_pct": null,
    "avg_R": null,
    "port": {
     "end": 100,
-    "per_year_pct": 0,
+    "per_year_pct": -4.9,
     "max_dd_pct": 0,
-    "invested_pct": 0
+    "invested_pct": 2
    },
-   "trades": []
+   "trades": [
+    {
+     "sym": "KCE.BK",
+     "in": "2026-12-28",
+     "entry": 60.5,
+     "out": null,
+     "price": 60.25,
+     "ret_pct": -0.81,
+     "R": -0.12,
+     "why": "open"
+    }
+   ]
   },
   "brk_trail": {
    "name": "ทะลุจุดสูงสุด 55 วัน + เลื่อน stop",
@@ -38,9 +49,9 @@
   }
  },
  "hold_pct": {
-  "ไทย": -0.2,
-  "สหรัฐ": null,
-  "อื่นๆ": -0.5
+  "ไทย": -0.3,
+  "สหรัฐ": -0.3,
+  "อื่นๆ": -0.8
  },
  "missing": []
 }
