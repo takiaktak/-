@@ -1,10 +1,10 @@
 {
- "updated": "2026-12-29T00:28:02.422Z",
+ "updated": "2026-12-30T00:16:05.067Z",
  "start": "2026-12-25",
  "rules": {
   "now": {
    "name": "สูตรปัจจุบัน",
-   "signals": 2,
+   "signals": 3,
    "pending": 0,
    "open": 1,
    "closed": 0,
@@ -12,10 +12,10 @@
    "avg_ret_pct": null,
    "avg_R": null,
    "port": {
-    "end": 100,
-    "per_year_pct": -4.9,
+    "end": 100.2,
+    "per_year_pct": 16.3,
     "max_dd_pct": 0,
-    "invested_pct": 2
+    "invested_pct": 4
    },
    "trades": [
     {
@@ -23,17 +23,17 @@
      "in": "2026-12-28",
      "entry": 60.5,
      "out": null,
-     "price": 60.25,
-     "ret_pct": -0.81,
-     "R": -0.12,
+     "price": 61.5,
+     "ret_pct": 1.25,
+     "R": 0.19,
      "why": "open"
     }
    ]
   },
   "brk_trail": {
    "name": "ทะลุจุดสูงสุด 55 วัน + เลื่อน stop",
-   "signals": 0,
-   "pending": 0,
+   "signals": 5,
+   "pending": 5,
    "open": 0,
    "closed": 0,
    "win_pct": null,
@@ -49,9 +49,9 @@
   }
  },
  "hold_pct": {
-  "ไทย": -0.3,
-  "สหรัฐ": -0.3,
-  "อื่นๆ": -0.8
+  "ไทย": 1.1,
+  "สหรัฐ": -1,
+  "อื่นๆ": -1.1
  },
  "missing": []
 }
