@@ -1,10 +1,10 @@
 {
- "updated": "2026-12-30T00:16:05.067Z",
+ "updated": "2026-12-31T00:15:17.939Z",
  "start": "2026-12-25",
  "rules": {
   "now": {
    "name": "สูตรปัจจุบัน",
-   "signals": 3,
+   "signals": 4,
    "pending": 0,
    "open": 1,
    "closed": 0,
@@ -12,10 +12,10 @@
    "avg_ret_pct": null,
    "avg_R": null,
    "port": {
-    "end": 100.2,
-    "per_year_pct": 16.3,
+    "end": 100.1,
+    "per_year_pct": 9.5,
     "max_dd_pct": 0,
-    "invested_pct": 4
+    "invested_pct": 5
    },
    "trades": [
     {
@@ -23,35 +23,86 @@
      "in": "2026-12-28",
      "entry": 60.5,
      "out": null,
-     "price": 61.5,
-     "ret_pct": 1.25,
-     "R": 0.19,
+     "price": 61.25,
+     "ret_pct": 0.84,
+     "R": 0.13,
      "why": "open"
     }
    ]
   },
   "brk_trail": {
    "name": "ทะลุจุดสูงสุด 55 วัน + เลื่อน stop",
-   "signals": 5,
-   "pending": 5,
-   "open": 0,
+   "signals": 6,
+   "pending": 0,
+   "open": 5,
    "closed": 0,
    "win_pct": null,
    "avg_ret_pct": null,
    "avg_R": null,
    "port": {
-    "end": 100,
-    "per_year_pct": 0,
-    "max_dd_pct": 0,
-    "invested_pct": 0
+    "end": 99.8,
+    "per_year_pct": -16.2,
+    "max_dd_pct": -0.2,
+    "invested_pct": 8
    },
-   "trades": []
+   "trades": [
+    {
+     "sym": "BBL.BK",
+     "in": "2026-12-30",
+     "entry": 192,
+     "out": null,
+     "price": 193.5,
+     "ret_pct": 0.38,
+     "R": 0.18,
+     "why": "open"
+    },
+    {
+     "sym": "CPALL.BK",
+     "in": "2026-12-30",
+     "entry": 51.75,
+     "out": null,
+     "price": 51,
+     "ret_pct": -1.85,
+     "R": -0.73,
+     "why": "open"
+    },
+    {
+     "sym": "KTC.BK",
+     "in": "2026-12-30",
+     "entry": 36.599998474121094,
+     "out": null,
+     "price": 36.20000076293945,
+     "ret_pct": -1.49,
+     "R": -0.57,
+     "why": "open"
+    },
+    {
+     "sym": "SCB.BK",
+     "in": "2026-12-30",
+     "entry": 158,
+     "out": null,
+     "price": 157.5,
+     "ret_pct": -0.72,
+     "R": -0.32,
+     "why": "open"
+    },
+    {
+     "sym": "TU.BK",
+     "in": "2026-12-30",
+     "entry": 14.699999809265137,
+     "out": null,
+     "price": 14.649999618530273,
+     "ret_pct": -0.74,
+     "R": -0.21,
+     "why": "open"
+    }
+   ]
   }
  },
  "hold_pct": {
-  "ไทย": 1.1,
-  "สหรัฐ": -1,
-  "อื่นๆ": -1.1
+  "ไทย": 0.9,
+  "สหรัฐ": -1.8,
+  "อื่นๆ": -2.1
  },
  "missing": []
 }
