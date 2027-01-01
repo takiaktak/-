@@ -1,0 +1,23 @@
+name: lab
+# ทดลองบน branch นี้เท่านั้น อ่านอย่างเดียว ไม่ commit ไม่แตะ LINE หรือ docs/
+on:
+  push:
+    branches: ['claude/project-thread-i6kloe']
+    paths: ['lab/**', '.github/workflows/lab.yml']
+permissions:
+  contents: read
+jobs:
+  train:
+    if: ${{ !contains(github.event.head_commit.message, '[test-stage]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: STAGE=train node lab/candidate.js
+  compare-line:
+    if: ${{ !contains(github.event.head_commit.message, '[test-stage]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: node lab/line_vs_signals.js
