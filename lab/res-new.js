@@ -7,6 +7,7 @@ function resolveSym_(q) {
   var T = toks[0].toUpperCase().replace(/[.\-]+$/, ''), dotUS = /\.US$/.test(T); if (dotUS) T = T.slice(0, -3);   // KCE.US = KCE US
   var us = dotUS || new RegExp('(?:^|[^A-Z0-9])' + T.replace(/[.\-]/g, '\\$&') + '[.\\s]*(?:US|USA|อเมริกา|สหรัฐ)(?![A-Z])', 'i').test(q);
   if (!us && TH_FIRST.indexOf(T) >= 0) return T + '.BK';
+  if (!us && /^(BTC|ETH|SOL|XRP|BNB|DOGE|ADA)$/.test(T)) return T + '-USD';   // เหรียญ: ตลาดไทยมีหุ้นชื่อ BTC ด้วย กันสลับตัว
   var c = CacheService.getScriptCache(), key = (us ? 'SYMUS2_' : 'SYM3_') + T, hit = c.get(key);
   if (hit !== null) return hit;
   var out = '', sure = false;
