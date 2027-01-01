@@ -1,0 +1,16 @@
+name: research
+# อ่านอย่างเดียว ไม่ commit อะไร ผลอยู่ใน log + artifact
+on:
+  push:
+    branches: ['claude/treasure-research']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/research.js /tmp/research.json
+      - uses: actions/upload-artifact@v4
+        with: {name: research, path: /tmp/research.json}
