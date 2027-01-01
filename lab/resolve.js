@@ -1,0 +1,7 @@
+// เทียบตัวแปลงชื่อหุ้นของ LINE: เดิม กับ ร่างใหม่ (ยิงค้นชื่อ Yahoo จริง)
+const {execFileSync}=require('child_process'),vm=require('vm'),fs=require('fs');
+const mk=f=>{const c={};const x={console,logErr_:e=>console.log('ERR',String(e)),CacheService:{getScriptCache:()=>({get:k=>c[k]??null,put:(k,v)=>{c[k]=v}})},UrlFetchApp:{fetch(u){for(let i=0;i<3;i++){try{const t=execFileSync('curl',['-s','-m','15','-A','Mozilla/5.0',u],{encoding:'utf8'});JSON.parse(t);return{getResponseCode:()=>200,getContentText:()=>t}}catch(e){execFileSync('sleep',['1'])}}return{getResponseCode:()=>500,getContentText:()=>''}}}};vm.createContext(x);vm.runInContext(fs.readFileSync(__dirname+'/'+f,'utf8'),x);return x.resolveSym_};
+const O=mk('res-old.js'),N=mk('res-new.js'),S=JSON.parse(fs.readFileSync(__dirname+'/../docs/signals.json')).items;
+const bad=[],nbad=[];for(const i of S){const t=i.yahoo.replace(/\.BK$|-USD$/,'');if(/[=^]/.test(t))continue;const o=O(t),n=N(t);if(o!==i.yahoo)bad.push(t+'→'+(o||'-'));if(n!==i.yahoo)nbad.push(t+'→'+(n||'-'))}
+console.log('OLDWRONG '+bad.length+' '+bad.join(' '));console.log('NEWWRONG '+nbad.length+' '+nbad.join(' '));
+for(const q of ['KCE.US','BA.US','หุ้นสหรัฐ KCE','kce เป็นยังไง','OR น่าซื้อไหม','PTT or KBANK','ไทยยูเนี่ยน TU','F','T','C','INTC','CPW','TKN','EA','BRK-B','7203.T','KCE.BK','GLD','DIS','NKE','SAPPE','PR9','JAS','ITC'])console.log('Q '+q+' | '+O(q)+' | '+N(q));
