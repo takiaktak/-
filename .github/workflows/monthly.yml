@@ -1,0 +1,17 @@
+name: monthly-list
+# รายชื่อตัวแข็งรายเดือนของพอร์ตจำลอง อ่านอย่างเดียว ผลอยู่ใน log + artifact
+on:
+  push:
+    branches: ['claude/treasure-research']
+    paths: ['tools/monthly.js', '.github/workflows/monthly.yml', 'monthly-request.txt']
+permissions:
+  contents: read
+jobs:
+  monthly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/monthly.js /tmp/monthly.json
+      - uses: actions/upload-artifact@v4
+        with: {name: monthly, path: /tmp/monthly.json}

@@ -3,6 +3,7 @@ name: research
 on:
   push:
     branches: ['claude/treasure-research']
+    paths: ['tools/research.js', '.github/workflows/research.yml']
 permissions:
   contents: read
 jobs:
