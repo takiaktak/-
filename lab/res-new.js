@@ -35,8 +35,9 @@ function resolveSym_(q) {
     if (r.getResponseCode() === 200) {
       var qs = (JSON.parse(r.getContentText()).quotes || []).filter(function (x) { return /EQUITY|ETF|CRYPTOCURRENCY|INDEX|FUTURE|CURRENCY/.test(x.quoteType || ''); });
       var ex = qs.filter(function (x) { return x.symbol === T; })[0], th = qs.filter(function (x) { return x.symbol === T + '.BK'; })[0];
-      var pick = wantUS ? ex : th || ex || qs[0];
+      var pick = wantUS ? ex : th || ex;
       if (pick) out = pick.symbol;
+      else if (!wantUS) { var o = /^[A-Z][A-Z0-9]{0,7}$/.test(T) ? ohlc_(T + '.BK', 'D') : null; out = o && !o.error && o.bars && o.bars.length ? T + '.BK' : (qs[0] || {}).symbol || ''; }   // ค้นชื่อไม่เจอตรงตัว ลองหุ้นไทยก่อนเดาตัวที่ชื่อคล้าย
     }
   } catch (e) { logErr_(e); }
   c.put(key, out, out ? 21600 : 600);
