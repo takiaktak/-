@@ -4,4 +4,4 @@ const mk=f=>{const c={};const x={console,logErr_:e=>console.log('ERR',String(e))
 const O=mk('res-old.js'),N=mk('res-new.js'),S=JSON.parse(fs.readFileSync(__dirname+'/../docs/signals.json')).items;
 const bad=[],nbad=[];for(const i of S){const t=i.yahoo.replace(/\.BK$|-USD$/,'');if(/[=^]/.test(t))continue;const o=O(t),n=N(t);if(o!==i.yahoo)bad.push(t+'→'+(o||'-'));if(n!==i.yahoo)nbad.push(t+'→'+(n||'-'))}
 console.log('OLDWRONG '+bad.length+' '+bad.join(' '));console.log('NEWWRONG '+nbad.length+' '+nbad.join(' '));
-for(const q of ['CPW','TKN','EA','JAS','KGI','SISB','NEX','TESLA','BITCOIN','GOLD','F','INTC','COIN','ITC','MSTR','kce','KCE.US'])console.log('Q '+q+' | '+O(q)+' | '+N(q));
+for(const q of ['kce','kce เป็นยังไง','KCE ละเอียด','KCE.BK','KCE US','KCE.US','KCE สหรัฐ','BA US','or','or เป็นไง','NVDA','V','BTC','CPW','TKN','EA','JAS','KGI','ITC'])console.log('Q '+q+' | '+O(q)+' | '+N(q));
