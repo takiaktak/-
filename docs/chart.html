@@ -108,13 +108,35 @@ function draw(bars, A) {
   fit(); setTimeout(fit, 100); setTimeout(fit, 600);
 }
 
-function show(A) {
+/* คนทั่วไปเห็นคำเดียวกับรายงาน/คลิปฉบับเพื่อน: น่าจับตา / รอ / เลี่ยง และไม่เห็น % พอร์ต (แปลงแค่คำที่แสดง ไม่แตะผลของ moo-core)
+   เจ้าของเปิดลิงก์ที่มี ?me=1 ครั้งเดียวต่อเครื่อง = เห็นคำเต็ม, ?me=0 = กลับเป็นแบบทั่วไป (ไม่ใช่ความลับ แค่เลือกคำที่แสดง) */
+var OWNER = false;
+try {
+  if (qs.get('me') === '1') localStorage.setItem('mooOwner', '1'); else if (qs.get('me') === '0') localStorage.removeItem('mooOwner');
+  OWNER = localStorage.getItem('mooOwner') === '1';
+} catch (e) { OWNER = qs.get('me') === '1'; }
+if (qs.has('me')) { qs.delete('me'); history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs.toString() : '') + location.hash); }   // กันส่งลิงก์เจ้าของต่อให้เพื่อนโดยไม่ตั้งใจ
+var SAFE = { 'ซื้อ': 'น่าจับตา', 'ทยอยซื้อ': 'น่าจับตา', 'รอ': 'รอ', 'ไม่ซื้อ': 'เลี่ยง', 'ขาย': 'เลี่ยง' };
+function safeTxt(t) {
+  return String(t).replace(/(แนะนำ: )(ทยอยซื้อ|ไม่ซื้อ|ซื้อ|ขาย)/g, function (_, a, b) { return a + SAFE[b]; })
+    .replace(/ ลดเหลือทยอยซื้อไม่เกิน 5%/g, ' ความมั่นใจลดลง').replace(/ อย่าไล่ราคา ทยอยแทน/g, ' อย่าไล่ราคา')
+    .replace(/ใครถืออยู่ลดพอร์ต คนยังไม่มีอย่าเพิ่งซื้อ/g, 'ระวังความเสี่ยงขาลง').replace(/คนที่ถืออยู่: ถือต่อ Stop/g, 'จุดอ้างอิง: Stop')
+    .replace(/ทยอยเข้าเมื่อ/g, 'น่าดูเมื่อ').replace(/ยังไม่สรุปซื้อหรือขาย/g, 'ยังไม่สรุป').replace(/โซนรอซื้อ/g, 'โซนที่น่าติดตาม')
+    .replace(/ถ้าซื้อตอนนี้ Stop/g, 'Stop อ้างอิง').replace(/ทยอยซื้อ/g, 'น่าจับตา').replace(/ไม่ซื้อ/g, 'เลี่ยง');
+}
+function forPublic(A) {
+  var B = Object.assign({}, A); B.act = SAFE[A.act] || A.act; B.full = safeTxt(A.full);
+  B.rows = A.rows.map(function (r) { return r[0] === 'สัดส่วนเงิน' ? ['คะแนนกราฟ', A.score + '/7'] : [r[0], safeTxt(r[1])]; });
+  return B;
+}
+function show(A0) {
+  var A = OWNER ? A0 : forPublic(A0);
   document.getElementById('status').style.display = 'none';
   document.getElementById('out').style.display = 'block';
   var act = document.getElementById('act'); act.textContent = '🐷 หมูหยองสรุป: ' + A.act + ' • ' + A.trendTxt; act.className = 'act ' + A.actCls;
   document.getElementById('tbl').innerHTML = A.rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('');
   document.getElementById('full').textContent = A.full;
-  value(CUR, A.act);
+  value(CUR, A0.act);
 }
 function value(s, act) {   // 💎 มูลค่าหุ้น: ข้อมูลเสริม ไม่เปลี่ยนคำสรุปจากกราฟ
   var el = document.getElementById('value');
