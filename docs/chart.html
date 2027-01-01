@@ -51,6 +51,7 @@
 </div>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <script src="moo-core.js?v=4"></script>
+<script src="moo-sim.js?v=1"></script>
 <script src="moo-sym.js?v=1"></script>
 <script src="moo-value.js?v=1"></script>
 <script src="moo-value-ui.js?v=1"></script>
@@ -108,7 +109,9 @@ function draw(bars, A) {
   fit(); setTimeout(fit, 100); setTimeout(fit, 600);
 }
 
-function show(A) {
+function show(A, dayBars) {
+  var sim = dayBars && MOOSIM.row(dayBars, A);   // 🎲 ข้อมูลเสริม คิดจากแท่งวันเท่านั้น ไม่เปลี่ยนคำสรุป
+  if (sim) A.rows.push(sim);
   document.getElementById('status').style.display = 'none';
   document.getElementById('out').style.display = 'block';
   var act = document.getElementById('act'); act.textContent = '🐷 หมูหยองสรุป: ' + A.act + ' • ' + A.trendTxt; act.className = 'act ' + A.actCls;
@@ -131,8 +134,8 @@ function run(j, jD) {
   if (TF !== 'D' && jD && jD.bars && jD.bars.length >= 30) {
     var AD = analyze(jD.bars, SS);
     AD.rows = [['หมายเหตุ', 'คำแนะนำด้านล่างคิดจากกราฟรายวันเสมอ (ตรงกับทุกช่องทาง) • เส้นบนกราฟเป็นของกราฟ' + TF_NAME[TF]]].concat(AD.rows);
-    show(AD);
-  } else show(A);
+    show(AD, jD.bars);
+  } else show(A, TF === 'D' ? j.bars : null);
 }
 window.MOO_RUN = run;
 function setSym(s) {

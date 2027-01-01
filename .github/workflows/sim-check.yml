@@ -1,0 +1,17 @@
+name: sim-check
+# เทียบตัวจำลองแผน docs/moo-sim.js กับราคาจริงย้อนหลัง (อ่านอย่างเดียว ไม่ commit อะไร)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/sim_check.js', 'docs/moo-sim.js']
+permissions:
+  contents: read
+jobs:
+  sim-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/sim_check.js /tmp/sim_check.json
+      - uses: actions/upload-artifact@v4
+        with: {name: sim_check, path: /tmp/sim_check.json}
