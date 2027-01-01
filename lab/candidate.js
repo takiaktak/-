@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
-const X = require('../tools/compare.js'), DAY = 864e5, FROM = '2017-01-01', SPLIT = '2024-01-01';
+const X = isMainThread ? require('../tools/compare.js') : null, DAY = 864e5, FROM = '2017-01-01', SPLIT = '2024-01-01';
 const FILE = process.env.CORE || path.join(__dirname, '..', 'docs', 'moo-core.js');
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(FILE, 'utf8') + '\n;this.C={analyze,ema,rma,trs,rsi};', ctx);
